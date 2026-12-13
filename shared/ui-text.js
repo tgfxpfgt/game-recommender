@@ -45,8 +45,12 @@
       mcNoUserTitle: 'Metacritic 暂无用户评分',
       mcReleaseTitle: 'Metacritic 发售日期: {date}',
       mcNoReleaseTitle: '暂无发售日期数据',
-      platformEmulatorTitle: '模拟器/ROM 整合条目——非 Steam 游戏，未检索评分',
-      platformConsoleTitle: '主机平台游戏——评分优先 Metacritic（本条暂无可得评分）',
+      // v14.43.1：平台提示按大类 platformKind 选择（标签显示具体机型 NS/NS2，文案按大类——
+      // 用户裁决 2026-11-24）。旧文案"未检索评分/本条暂无可得评分"已不成立：v14.42.3
+      // 起模拟器与主机条目共用 Metacritic 路径，有分则显示、未收录显示「MC —」。
+      platformEmulatorTitle: '模拟器/ROM 整合条目——非 Steam 游戏，评分取自 Metacritic（未收录显示 —）',
+      platformConsoleTitle: '主机平台游戏——非 Steam 版本，评分取自 Metacritic（未收录显示 —）',
+      platformSteamMissingTitle: 'Steam 未收录——可能未在 Steam 发售或无对应条目，评分取自 Metacritic',
       recDislikeTitle: '不感兴趣'
     },
     queue: {

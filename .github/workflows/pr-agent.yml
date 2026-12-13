@@ -10,7 +10,8 @@
 #
 # 触发：PR 打开/重开/就绪时自动三件套；PR 内评论 /ask <问题> 交互式追问。
 # 版本锁：The-PR-Agent/pr-agent@v0.50.0（2026-04 起 Qodo 移交社区维护，
-# 原 qodo-ai/pr-agent；锁 tag 防 @main 漂移）。
+# 原 qodo-ai/pr-agent；锁 tag 防 @main 漂移）。v14.43.1：tag → 40 位 commit SHA
+#（e673a02… = v0.50.0 轻量标签直指的提交；其余工作流早已钉 SHA，仅此处浮动）。
 name: PR Agent 评审
 
 on:
@@ -33,7 +34,7 @@ jobs:
       contents: read
     steps:
       - name: PR Agent 评审
-        uses: The-PR-Agent/pr-agent@v0.50.0
+        uses: The-PR-Agent/pr-agent@e673a02076ce09a4726c3d0c3cc85780e59ca52b # v0.50.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # litellm custom_openai 语义：OpenAI 兼容端点（z.ai GLM）

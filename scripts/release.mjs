@@ -12,6 +12,14 @@
  *   6. gh release create --draft（notes 含 changelog 草稿 + seal 占位）
  *   7. 提示执行 Mimosa 深度扫描并补 seal
  *
+ * ⚠️ 状态（v14.43.1 复核）：本脚本**落后于现行发布流程，不得用于正式发版**——
+ *   ① bump 只写 manifest/package（CHANGELOG.md/welcome 不同步 → release:smoke 必红）；
+ *   ② 打轻量 tag（流程要求 `git tag -a`，版本号须可溯 commit）；③ Release 不附 zip；
+ *   ④ 门禁只跑 check + coverage:gate（不含 E2E/visual/打包/实装验收）；⑤ 扫描工具
+ *   现为 Semgrep + eslint-plugin-security。现行流程以 AGENTS.md「发布流程」与
+ *   docs/playbooks.md §7 为准（bump 四处 → gate → package → release:smoke →
+ *   tag -a → gh release 附 zip）。
+ *
  * 用法 / Usage: node scripts/release.mjs [版本号] [--skip-e2e] [--yes]
  */
 import { execSync } from 'node:child_process';
@@ -63,7 +71,7 @@ console.log('✅ lint + typecheck + vitest 通过');
 run('npm run coverage:gate');
 console.log('✅ 覆盖率门禁通过');
 if (!skipE2e) {
-  console.log('   （可选）完整 E2E 请本地执行: npm run e2e');
+  console.log('   （可选）MOCK 冒烟 E2E 请本地执行: npm run e2e:pw（现役验收入口；见文件头状态说明）');
 }
 
 // ============ 3. 版本号 ============

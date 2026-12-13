@@ -154,7 +154,10 @@ describe('SEARCH_STEAM platformHint 平台预检（v14.42.0）', () => {
       platformHint: 'Xbox移植'
     });
     expect(resp.data && resp.data.platformOnly).toEqual(true);
-    expect(resp.data && resp.data.platformTag).toEqual('主机');
+    // v14.43.1（用户裁决 2026-11-24）：徽章文案 = 具体机型（"Xbox移植" → Xbox），
+    // 大类经 platformKind 透出
+    expect(resp.data && resp.data.platformTag).toEqual('Xbox');
+    expect(resp.data && resp.data.platformKind).toEqual('console');
     expect(resp.data && resp.data.appId).toEqual(null);
     expect(fetchMock._calls.filter((u) => u.includes('storesearch')).length).toEqual(0);
   });

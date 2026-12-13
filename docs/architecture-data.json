@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-24T13:22:34.389Z",
-  "version": "14.43.0",
+  "generatedAt": "2026-12-13T17:23:51.571Z",
+  "version": "14.43.1",
   "nodes": [
     {
       "dir": "background",
@@ -16,7 +16,7 @@
       "color": "#a3cf06",
       "desc": "内容脚本 — 徽章注入/浮窗/行为采集",
       "files": 3,
-      "lines": 439
+      "lines": 470
     },
     {
       "dir": "options",
@@ -32,7 +32,7 @@
       "color": "#ff7b00",
       "desc": "数据分析 — 统计/洞察/诊断/备份",
       "files": 10,
-      "lines": 2677
+      "lines": 2681
     },
     {
       "dir": "popup",
@@ -48,7 +48,7 @@
       "color": "#67c1f5",
       "desc": "侧边栏 — 当前页游戏/收藏/限免速览",
       "files": 2,
-      "lines": 434
+      "lines": 436
     },
     {
       "dir": "freegames",
@@ -56,15 +56,15 @@
       "color": "#e67e22",
       "desc": "限免页 — Epic/GOG/Steam/GamerPower",
       "files": 3,
-      "lines": 713
+      "lines": 714
     },
     {
       "dir": "shared",
       "label": "Shared",
       "color": "#95a5a6",
       "desc": "跨侧共享 — msg/escape/settings-utils/fm-keys/spy-scales",
-      "files": 16,
-      "lines": 2666
+      "files": 17,
+      "lines": 2772
     },
     {
       "dir": "adapters",
@@ -84,10 +84,10 @@
     }
   ],
   "stats": {
-    "actionCount": 79,
+    "actionCount": 80,
     "storageCount": 32,
     "testCount": 0,
-    "suiteCount": 80
+    "suiteCount": 82
   },
   "flows": [
     {

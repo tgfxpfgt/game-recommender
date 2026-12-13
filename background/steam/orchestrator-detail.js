@@ -65,8 +65,9 @@ import {
   detectPlatform,
   trimPlatformTokens,
   extractEnNameSegment,
-  specificPlatformTag
-} from '../../shared/platform-detect.js'; // v14.28.7 R4-B3；v14.29.2 平台预检；v14.43.0：具体机型文案
+  describePlatform,
+  platformBadgeFields
+} from '../../shared/platform-detect.js'; // v14.28.7 R4-B3；v14.29.2 平台预检；v14.43.0：具体机型文案；v14.43.1：大类/徽章文案三元组单源
 import { fetchMetacriticScore, fetchMetacriticDetails, fetchMetacriticReviews } from './api-metacritic.js'; // v14.42.8：+ 评论原文（详情浮窗一次请求，用户指令） // v14.42.5：MC 全量详情
 
 // ============ 匹配置信度打标（v14.28.7 R4-B3）/ Match confidence ============
@@ -112,14 +113,22 @@ function attachMatch(result, gameName, pageTitle, source) {
 // Detail-page platform pre-check, same semantics and priority order as the
 // list pipeline's phasePlatform: manual mapping > emulator (zero-network
 // platformOnly) > console (Metacritic first) > PC (null = regular pipeline).
-/** MC 形态统一构造（浮窗 MC 视图模板所需字段；数组字段按模板归一化语义补空） */
-/** @param {string} gameName @param {string} tag @param {number|null} mcScore @param {string|null} mcName @returns {Record<string, any>} */
-function platformOnlyResult(gameName, tag, mcScore, mcName) {
+/**
+ * MC 形态统一构造（浮窗 MC 视图模板所需字段；数组字段按模板归一化语义补空）
+ * v14.43.1：described = {kind, tag|label}——platformKind（大类）+ platformTag
+ *（徽章文案）经 platformBadgeFields 单源装配，与列表管线同形。
+ * @param {string} gameName
+ * @param {{kind: string, label?: string, tag?: string}} described
+ * @param {number|null} mcScore
+ * @param {string|null} mcName
+ * @returns {Record<string, any>}
+ */
+function platformOnlyResult(gameName, described, mcScore, mcName) {
   return {
     appId: null,
     name: gameName,
     platformOnly: true,
-    platformTag: tag,
+    ...platformBadgeFields(described),
     mcScore,
     mcName,
     genres: [],
@@ -191,16 +200,16 @@ async function phaseDetailPlatform(gameName, options = {}) {
   const manual = await getManualPlatform(gameName);
   if (manual) {
     if (manual.kind === 'console' && manual.mcScore != null) {
-      return platformOnlyResult(gameName, manual.tag, manual.mcScore, manual.mcName);
+      return platformOnlyResult(gameName, manual, manual.mcScore, manual.mcName);
     }
     if (manual.kind === 'console') {
       const enSegManual = trimPlatformTokens(extractEnNameSegment(manual.mcName || gameName));
       if (enSegManual) {
         const mcRetry = await fetchMetacriticScore(enSegManual).catch(() => null);
-        if (mcRetry != null) return platformOnlyResult(gameName, manual.tag, mcRetry, enSegManual);
+        if (mcRetry != null) return platformOnlyResult(gameName, manual, mcRetry, enSegManual);
       }
     }
-    return platformOnlyResult(gameName, manual.tag, null, null);
+    return platformOnlyResult(gameName, manual, null, null);
   }
   // 标题级平台识别 + 分类页提示词（v14.42.0）——详情页站点标注的平台段
   //（XDGAME 详情标题旁的"Xbox移植"徽章/面包屑分类）经 SEARCH_STEAM
@@ -212,7 +221,8 @@ async function phaseDetailPlatform(gameName, options = {}) {
   // Detail platform check now consumes the site-annotated hint (v14.42.0);
   // same name|hint concatenation semantics as the list pipeline.
   const hint = typeof options.platformHint === 'string' ? options.platformHint.trim() : '';
-  const plat = detectPlatform(hint ? `${gameName}|${hint}` : gameName);
+  const title = hint ? `${gameName}|${hint}` : gameName;
+  const plat = detectPlatform(title);
   if (plat.kind === 'pc') return null;
   // v14.42.3（用户裁决）：模拟器条目与主机共用 MC 路径——精确 slug、单次
   // 尝试、miss 如实（MC — 平台标签），不做模糊凑数。零网络早退退役。
@@ -225,8 +235,9 @@ async function phaseDetailPlatform(gameName, options = {}) {
   const mc = enSeg ? await fetchMetacriticDetails(enSeg).catch(() => null) : null;
   const mcScore = mc && mc.metascore != null ? mc.metascore : null;
   // v14.43.0：具体平台（标题标记 → MC 平台列表兜底，与列表 phasePlatform 同语义）
-  const tag = specificPlatformTag(hint ? `${gameName}|${hint}` : gameName, mc && mc.platforms) || plat.tag;
-  const result = platformOnlyResult(gameName, tag, mcScore, mcScore != null ? enSeg : null);
+  // v14.43.1：大类/徽章文案三元组单源（platformKind 供内容侧选提示文案）
+  const described = describePlatform(title, mc && mc.platforms, plat);
+  const result = platformOnlyResult(gameName, described, mcScore, mcScore != null ? enSeg : null);
   if (mc && mc.userScore != null) result.mcUserScore = mc.userScore;
   if (mc && mc.releaseDate) result.mcReleaseDate = mc.releaseDate; // v14.43.0：4 徽章组
   return result;

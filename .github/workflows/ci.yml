@@ -11,6 +11,18 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# v14.43.1（复审 F2）：CI 与本地门禁同口径——
+#   ① 测试改两阶段 `npm test`（unit → sim 显式顺序 → integration）。v7.3.0 的
+#      `--shard=1/2`+`--shard=2/2` 把 unit/sim/integration 混进同一 vitest 进程池，
+#      违反 B8 两阶段纪律（跨文件同进程连跑推送丢失），test-2 作业随之退役。
+#   ② E2E 改 `npm run e2e:pw`（v14.36.0 起唯一验收入口；旧 `npm run e2e` 已于
+#      v14.37.3 删除，CI 却仍调用 → main 分支 CI 连续全红）。
+#   ③ 发布作业走 `npm run release:smoke`（zip ≡ dist 逐字节 + 解压后真实 Chromium
+#      实装验收），取代只查文件名的临时 unzip 校验——v14.39.0 源码树坏包曾全绿。
+#   ④ 新增 static-gates：本地 gate 的静态门禁群 + 缺陷回放全量，此前只存在于本地。
+# CI mirrors the local gate: two-phase tests, e2e:pw, real-browser release smoke,
+# and the static gate group + full mutation replay.
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -34,31 +46,37 @@ jobs:
       # 不再放行隐式 any 上调（D 报告时点棘轮只存在于本地 gate）
       - name: 类型债棘轮 / Type-debt ratchet
         run: node scripts/lint-ratchet.mjs
-      # v7.3.0：vitest 分片并行（test/test-2 各跑一半套件，CI 墙钟减半）
-      - name: 运行测试套件 1/2 / Run test shard 1/2
-        run: npx vitest run --shard=1/2
+      - name: 运行测试套件（两阶段：unit → sim → integration）/ Run tests (two-phase)
+        run: npm test
 
-  test-2:
-    # v7.3.0：vitest 分片并行（与 test job 各跑一半）
+  static-gates:
+    # v14.43.1：本地 gate 的静态门禁群（全部离线确定性）+ 缺陷回放全量——
+    # "门禁存在 ≠ 门禁有效"的反向证明此前只在开发者本机跑。
+    # Static gate group (offline, deterministic) + full defect-replay.
     runs-on: ubuntu-latest
-    needs: test
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: npm
       - name: 安装依赖 / Install dependencies
         run: npm ci
-      - name: 运行测试套件 2/2 / Run test shard 2/2
-        run: npx vitest run --shard=2/2
+      - name: 静态门禁群 / Static gates
+        run: >
+          npm run check:imports && npm run check:refs && npm run check:docs &&
+          npm run check:modules && npm run check:stubs && npm run check:ext-refs &&
+          npm run check:first-run && npm run check:corpus && npm run check:agents-docs &&
+          npm run check:dom-sinks && npm run check:ast
+      - name: 缺陷回放（全量：历史缺陷放回必须变红）/ Mutation replay (full)
+        run: node scripts/mutation-check.mjs --scope=full
+      - name: 体积预算与 WAR 一致性 / Bundle budget + WAR consistency
+        run: node scripts/perf-budget.mjs --assert && node scripts/gen-war.mjs --check
 
   coverage-gate:
-    # v7.0.7 T1：新增业务文件覆盖率门槛（行覆盖 <50% 拒绝）；依赖两个 shard 完成
+    # v7.0.7 T1：新增业务文件覆盖率门槛（行覆盖 <50% 拒绝）+ 全局下限
     runs-on: ubuntu-latest
-    needs: [test, test-2]
+    needs: [test]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -76,8 +94,11 @@ jobs:
 
   release-smoke:
     # v10.5.0 P1-D：发布产物在 CI 构建 + 校验（此前打包 zip 从未被构建/冒烟）
+    # v14.43.1：release:smoke = 版本四处同步 + zip ≡ dist + 解压实装验收
+    #（真实 Chromium：SW 就绪 / 设置往返 / 列表好评率徽章 ≥1）。xvfb 提供有头
+    # 复核通道（package-smoke 默认无头，失败自动改有头复核一次）。
     runs-on: ubuntu-latest
-    needs: test
+    needs: [test]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -86,28 +107,20 @@ jobs:
           cache: npm
       - name: 安装依赖 / Install dependencies
         run: npm ci
-      - name: 构建发布 zip / Build release zip
-        run: npm run package
-      - name: 校验发布产物 / Validate release artifact
-        run: |
-          set -e
-          VER=$(node -p "require('./manifest.json').version")
-          ZIP="release/game-recommender-v${VER}.zip"
-          test -f "$ZIP" || { echo "❌ 缺少 $ZIP"; exit 1; }
-          LIST=$(unzip -l "$ZIP")
-          echo "$LIST" | grep -q "manifest.json" || { echo "❌ zip 缺 manifest.json"; exit 1; }
-          echo "$LIST" | grep -q "background/service-worker.js" || { echo "❌ zip 缺 service-worker"; exit 1; }
-          if echo "$LIST" | grep -Eq "node_modules/|^.*[[:space:]]tests/"; then
-            echo "❌ zip 泄漏 node_modules/tests"; exit 1
-          fi
-          echo "✅ 发布产物校验通过：$ZIP"
-      # v14.15.0（功能报告 O4）：版本号纪律四处同步机器门禁（manifest/package/
-      # README/welcome/油猴——v14.6.3 曾漏 README 条目，人工核对到头了）
-      - name: 版本一致性门禁 / Version consistency gate
-        run: node scripts/release-smoke.mjs
+      - name: 安装 Playwright Chromium（含系统依赖）/ Install Playwright Chromium
+        run: npx playwright-core install --with-deps chromium
+      - name: 构建 + 打包 + 实装验收 / Build, package, install smoke
+        run: xvfb-run -a npm run release:smoke
+      - name: 上传已验收的发布包 / Upload validated release zip
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-zip
+          path: release/*.zip
+          if-no-files-found: error
 
   perf:
     # v7.3.0：测试性能预算门禁——全量 vitest 超过 90s（CI 冷机阈值，本地 ~15s）拒绝
+    #（体积预算与 WAR 一致性已并入 static-gates 作业）
     runs-on: ubuntu-latest
     needs: [coverage-gate]
     steps:
@@ -118,22 +131,15 @@ jobs:
           cache: npm
       - name: 安装依赖 / Install dependencies
         run: npm ci
-      # v14.26.0（优化方案 P2-12）：体积预算——SW 静态图/静态注入/内容闭包
-      # 三项按基线锁定（与 gate 同源脚本，无浏览器依赖）
-      - name: 体积预算 / Bundle budget
-        run: node scripts/perf-budget.mjs --assert
-      # v14.27.0（优化方案 P2-6）：WAR 必须与 module-manifest 派生结果一致
-      - name: WAR 一致性 / WAR consistency
-        run: node scripts/gen-war.mjs --check
       - name: 测试耗时预算 / Test timing budget
         run: npm run test:timed -- --budget 90
 
   e2e:
-    # v3.4.1：浏览器端 E2E 冒烟（安装微软官方 Edge，xvfb 虚拟显示跑非无头）
-    # Browser E2E smoke: installs Microsoft Edge from the official apt repo,
-    # runs the non-headless suite under xvfb.
-    # v7.3.0：E2E_MOCK=1 全量离线回放（含详情页真实检索段——网络来自录制 fixture，
-    # CI 不再依赖外部网络可用性，且第 4 节回归可复现）
+    # v3.4.1：浏览器端 E2E 冒烟（xvfb 虚拟显示跑非无头）
+    # Browser E2E smoke: runs the non-headless suite under xvfb.
+    # v7.3.0：E2E_MOCK=1 全量离线回放（网络来自录制 fixture，CI 不依赖外部网络）
+    # v14.36.0：验收入口 = `npm run e2e:pw`（@playwright/test runner，内聚 build，
+    # 验收对象 = dist 产物）
     runs-on: ubuntu-latest
     needs: [coverage-gate]
     steps:
@@ -146,12 +152,19 @@ jobs:
         run: npm ci
       # v10.5.1 任务3：改用固定版本 Playwright Chromium（匹配 playwright-core），
       # 规避托管机最新版系统 Chrome 偶发发现不到 MV3 Service Worker（扩展 id=null）
-      - name: 安装 Playwright Chromium / Install pinned Playwright Chromium
-        run: npx playwright-core install chromium
+      - name: 安装 Playwright Chromium（含系统依赖）/ Install Playwright Chromium
+        run: npx playwright-core install --with-deps chromium
       - name: 运行 E2E 冒烟（离线回放全量）/ Run E2E smoke (offline replay, full)
         # v14.26.0（P2-12）：冷启动预算在 CI 放宽到 2500ms（Linux xvfb 冷启动
         # 显著慢于本地 Windows；硬红线是 gate 的体积字节断言，此处防灾难性回归）
-        run: xvfb-run -a env E2E_MOCK=1 GR_BOOT_BUDGET_MS=2500 npm run e2e
+        run: xvfb-run -a env E2E_MOCK=1 GR_BOOT_BUDGET_MS=2500 npm run e2e:pw
+      - name: 上传 E2E 失败现场（trace）/ Upload E2E traces
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-traces
+          path: test-results/
+          if-no-files-found: ignore
 
   visual:
     # v10.5.1 任务3：视觉回归独立作业——基线在开发者 Windows 机采集，Linux CI

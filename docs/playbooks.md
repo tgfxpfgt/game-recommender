@@ -9,7 +9,9 @@
 
 ```bash
 npm run gate:fast     # 提交前唯一门禁（受影响测试自动选择；白名单单源自动升级；
-                      #   含 ext-refs/first-run/corpus/mutations 四门禁与步骤级墙钟预算）
+                      #   含静态门禁群 imports/refs/docs/modules/stubs/ext-refs/first-run/
+                      #   corpus/agents-docs/dom-sinks/ast + 缺陷回放 + 体积预算 + 打包与
+                      #   实装验收（package/release-smoke）+ 步骤级墙钟预算）
 npm run verify:mutations -- --only <id>   # 修复类批次快速复核：放回缺陷必须红
 npm run bump patch|minor "标题" "要点1" ...   # 版本四处一键（manifest/package/CHANGELOG.md/welcome）
 node scripts/test-changed.mjs --base <ref> [--to <ref>]   # 预演受影响测试选择
@@ -64,8 +66,8 @@ stage + 最近失败类别 + 波次进度 + 缓存命中层）。断网场景判
 - 回调闭包随渲染重建——菜单等持久 UI 消费 menuState 注册表取最新闭包（v14.24.0 形态）。
 - 动作按钮标记用 `data-menu-action`（E2E/测试选择器契约）；底部按钮已删除勿再新增。
 - JS 注解可能比无注解更严格（null 初始化字段必须 `@type` 标注可空函数类型，否则 TS2349）。
-- UI 交互无法以 FakeEl 行为级驱动（不支持 #id 选择器/innerHTML 不解析）——按源码守卫惯例锁结构要素。
-- 模板新增插值若引入受控预构建片段 → XSS 棘轮基线 +1（scripts/lint-baseline.json `_note`）。
+- UI 交互行为级驱动以 sim（happy-dom 真实 DOM，v15 阶段 2 起）为准——旧 FakeEl 手写模拟已退役（不支持的选择器/不解析 innerHTML 的时代结束）；无法行为级驱动的结构要素仍按源码守卫惯例锁。
+- 模板新增插值：XSS 门禁入口 = `tests/integration/html-lexer.mjs`（HTML 词法器），登记白名单 `scripts/xss-interp-allowlist.json` 与扫描结果**双向精确相等**——新增插值须登记并逐条人工定性（转义链核对），不再是"棘轮基线 +1"。DOM sink（innerHTML/dangerouslySetInnerHTML）另有 `check:dom-sinks` 精确相等基线锁。
 
 ## 2. 后台检索管线类
 
@@ -87,17 +89,19 @@ stage + 最近失败类别 + 波次进度 + 缓存命中层）。断网场景判
 
 ## 3. 新设置键全链
 
-**触点**：`background/core/settings.js` DEFAULT_SETTINGS → options 面板（`options/panels/settings-render.js`+`settings-bind.js`）→ popup 必需集 → **保存映射逐键核对**（漏键=全量保存抹掉用户值，历史事故）→ `shared/`（如跨层消费）。
+**触点**：`background/core/constants.js` DEFAULT_SETTINGS（settings.js 导入消费）→ options 面板（`options/panels/settings-render.js`+`settings-bind.js`）→ popup 必需集 → **保存映射逐键核对**（漏键=全量保存抹掉用户值，历史事故）→ `shared/`（如跨层消费）。
 
 **测试**：`tests/unit/test-settings-sync.mjs`（机器门禁，漏同步直接红）+ `tests/unit/test-reset-defaults.mjs`。
 
-**坑**：有意无 UI 的键入 OPTIONS_ALLOWLIST 并写理由；数值键走 clampNumericSettings 范围钳制。
+**坑**：有意无 UI 的键入 OPTIONS_ALLOWLIST 并写理由；数值键走 clampNumericSettings 范围钳制（范围表 NUMERIC_RANGES 与契约/页面侧同口径）；**顶层键白名单**（v14.43.1）——DEFAULT_SETTINGS 之外的顶层键 saveSettings 不落盘、getSettings 不透出（新键必须先入 DEFAULT_SETTINGS）；**getSettings 返回深拷贝**——就地改字段不进缓存，改完必须 saveSettings（内部模块的"读-改-写"同理）。
 
 ## 4. 新消息 action
 
 **触点**：`background/core/message-contract.js`（规则三登记：contract 规则 + handlers 表 + CONTENT_ALLOWED_ACTIONS 若内容侧发）→ handler 实现（对应领域文件）→ 消费方。
 
 **测试**：`tests/unit/test-contract.mjs`（形状）+ `tests/integration/test-integrity.mjs`（静态扫描会抓漏登记——实战多次拦截）。
+
+**坑**：**扩展页不得裸 `fetch(`**（v14.43.1，test-integrity「零裸 fetch」守卫）——页面层任何出站需求（连通性测试/取数）一律新 action 走后台 `fetchWithTimeout`（SSRF 校验/限速/审计/超时）；LLM 端点类请求的准入（远程 https/非私有地址）在 `core/llm-client.js` 单源，探测与推理共用 `buildLlmRequest`。
 
 ## 5. 新存储模块
 
@@ -125,7 +129,7 @@ stage + 最近失败类别 + 波次进度 + 缓存命中层）。断网场景判
 
 | 级 | 定义 | 代码归属 | 例 |
 |---|---|---|---|
-| L1 通用 | 所有站点/场景共用的机制与规则 | `shared/*`（platform-detect 词表 / retrieval-vocab / escape / patterns）+ `core/mechanisms` + 故障三态/置信度单源 | 平台识别词表、MC 分级色 mcColorFor、徽章组标记契约 |
+| L1 通用 | 所有站点/场景共用的机制与规则 | `shared/*`（platform-detect 词表 / retrieval-vocab / escape / patterns / site-host 主机名判定 / platform-detect 平台短码）+ `core/mechanisms` + 故障三态/置信度单源 | 平台识别词表、MC 分级色 mcColorFor、徽章组标记契约 |
 | L2 共用机制·站点规则 | 机制实现单源，站点差异走**声明式规则字段** | 机制 = `content/adapters/builder.js`（提取三策略/提示词合并/标注提取器）；规则 = `adapters/sites/*.js` 字段（listItem/containers/titleLink/listPlatformHints/detailPlatformSelectors/features） | 列表提取（机制一处，六站各自 selectors）、非PC专列页提示（hint 消费机制一处，URL→词各站声明） |
 | L3 站点专属 | 仅单站存在的规则/机制 | 站点规则文件整段字段 + features 开关（inlineSteamCard/gridLayoutDefault/detailMetaVersion） | XDGAME 版本介绍解析、gamer520 内嵌 Steam 卡 |
 
@@ -135,8 +139,8 @@ stage + 最近失败类别 + 波次进度 + 缓存命中层）。断网场景判
 
 ## 7. 发版批次
 
-顺序：`npm run gate`（全量）→ `npm run bump …` → `npm run package` → `npm run release:smoke` → 分步 commit → tag/push → gh release（附 zip+seal）→ 深度扫描。
-**坑**：commit/push 分步、不带管道（吞退出码事故×2）；链式命令 commit 失败必须中止；visual 基线含版本号——bump 后 `npm run visual -- --update`；推送 GFW 间歇重置等 2 分钟窗口；发布前 `npm run check:ext-refs -- --refresh` 刷新外部引用锁（30 天保鲜）。
+顺序：`npm run gate`（全量）→ `npm run bump …` → `npm run package` → `npm run release:smoke` → 分步 commit → `git tag -a`/push → gh release（附 zip）→ 深度扫描 → seal 补入 notes。
+**坑**：commit/push 分步、不带管道（吞退出码事故×2）；链式命令 commit 失败必须中止；visual 基线**不含版本号**（v14.39.0 起截图前把 `#extVersion` 中性化——bump 不再漂移基线，旧"bump 后 `npm run visual -- --update`"负担已退役；仅主题/布局改动才 `--update`）；`npm run visual` 与 E2E 均验收 **dist**（源码树形态下页面 .mjs 组件静默失效，`GR_EXTENSION_DIR=.` 仅作诊断）；推送 GFW 间歇重置等 2 分钟窗口；发布前 `npm run check:ext-refs -- --refresh` 刷新外部引用锁（30 天保鲜）。**坏包教训（v14.39.0）**：zip 曾打包仓库根而非 dist 且全链路无人"解压装载"验证——现 `package` 源 = dist（`assertLoadableDist`）、`release:smoke` = zip ≡ dist 逐字节 + `package-smoke` 真实 Chromium 实装验收（列表好评率徽章 ≥1），两步在 gate:fast 与全量 gate 均执行。
 
 **深度扫描链路（2026-11-14 用户裁决 B+C）**：主源 = Semgrep OSS（`semgrep scan --config p/javascript
 --config p/owasp-top-ten --config p/secrets --config .semgrep/gr-dom-sinks.yml --json`，焦点 = 发版改动
@@ -148,7 +152,7 @@ stage + 最近失败类别 + 波次进度 + 缓存命中层）。断网场景判
 **油猴发布步骤**：@updateURL/@downloadURL 指向 raw.githubusercontent（Tampermonkey 自动探测，jsDelivr
 备源为用户侧手动替换）——词表快照刷新 `node scripts/build-userscript.mjs`（retrieval-vocab 单源生成，
 GR-GENERATED 锚点幂等）；发版时油猴 @version 仅在功能口径同步后递增（≠扩展 patch 联动，语义 = 移植基线
-版本）。半自动脚本 scripts/release.mjs 落后于当前流程（visual/双 E2E/zip 附件）——以本配方为准。
+版本）。半自动脚本 scripts/release.mjs **落后于现行流程、不得用于正式发版**（只 bump manifest/package 两处、轻量 tag、不附 zip、门禁不含 E2E/打包——文件头有状态说明）——以本配方为准。
 
 ## 8. 外部资源型功能上线（全量目录/dump 类，v14.28.8 A/G 类教训）
 

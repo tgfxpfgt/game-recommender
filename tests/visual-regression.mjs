@@ -1,9 +1,12 @@
 /**
  * 游戏雷达 Game Radar - UI 视觉回归 / Visual Regression
  *
- * v7.3.0：对四个扩展页（popup/options/dashboard/freegames）截图并与基线
- * pixelmatch 对比——UI 布局/样式回归（如面板逃逸、样式丢失）可被直接抓到。
+ * v7.3.0：对扩展页（popup/options/dashboard）截图并与基线 pixelmatch 对比——
+ * UI 布局/样式回归（如面板逃逸、样式丢失）可被直接抓到。
  * 基线存 tests/visual/baseline/（提交入库）；差异输出 tests/visual/diff/。
+ * v14.43.1（复审 P2-4）：① 全部基线页额外断言启动零 pageerror（脚本启动期
+ * 抛错未必改变首屏像素）；② 新增启动冒烟页（welcome/sidepanel/hub/freegames
+ * ——内容随数据/版本漂移不做像素基线，只断言零 pageerror + 关键容器就绪）。
  * Run: npm run visual            （对比基线，超过阈值非零退出）
  *       npm run visual -- --update（重新生成基线——主题变更后使用）
  * v14.39.0：基线去版本号——截图前把 #extVersion 中性化为固定占位（popup 头部
@@ -18,10 +21,16 @@ import { PNG } from 'pngjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bootSmokeVerdict } from './helpers/boot-smoke.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-// v15：GR_EXTENSION_DIR 覆盖（e2e:dist 同语义——被测扩展可选 dist 产物）
-const EXTENSION_DIR = path.resolve(ROOT, '..', process.env.GR_EXTENSION_DIR || '.');
+// v14.43.1（复审 P2-4）：默认被测对象 = **dist 构建产物**（与 E2E 同口径：验收对象
+// 是用户实际装载的东西）。此前默认是仓库根（源码树）——① gate:fast 在 build 之前
+// 跑 visual 时测的是陈旧 dist 之外的另一套代码路径；② 源码树形态下页面 .mjs
+// 组件的裸包名 preact 无法解析、状态区全部静默空白（启动冒烟必红——这是源码形态
+// 的既有限制，见 tracker.js 源码树横幅）。`GR_EXTENSION_DIR=.` 可显式切回源码树。
+// v15：GR_EXTENSION_DIR 覆盖（被测扩展目录可换）
+const EXTENSION_DIR = path.resolve(ROOT, '..', process.env.GR_EXTENSION_DIR || 'dist');
 const BASELINE_DIR = path.join(ROOT, 'visual', 'baseline');
 const DIFF_DIR = path.join(ROOT, 'visual', 'diff');
 // 超过 0.5% 像素差异视为回归（抗字体抗锯齿/亚像素抖动）
@@ -100,6 +109,56 @@ const PAGES = [
   // 注：freegames 页为动态限免数据（每次运行内容漂移），不适合像素基线对比
 ];
 
+// v14.43.1（复审 P2-4）：启动冒烟页——内容随数据/版本漂移、不适合像素基线的
+// 三个扩展页，只断言「启动零 pageerror + 关键容器就绪」。此前改这三个目录的
+// 脚本在 gate:fast 里零验证：不触发 vitest（test-changed 的跳过前缀）、不在
+// visual 触发面、E2E 仅全量门运行——v14.42.10 的 welcome.js TDZ（更新日志空白）
+// 正是这样漏出的。
+// Boot-smoke pages: no pixel baseline, assert zero page errors plus a ready signal.
+const SMOKE_PAGES = [
+  {
+    name: 'freegames',
+    url: 'freegames/freegames.html',
+    viewport: { width: 1280, height: 800 },
+    // 启动即渲染"正在加载"状态（preact 组件动态装载挂载）——不依赖网络数据到位
+    ready: () => {
+      const el = document.getElementById('gameList');
+      return Boolean(el && (el.children.length > 0 || (el.textContent || '').trim().length > 0));
+    }
+  },
+  {
+    name: 'welcome',
+    url: 'welcome/welcome.html',
+    viewport: { width: 460, height: 720 },
+    // 更新记录由 preact 组件（.mjs 动态装载）挂载——子节点 > 0 = 经典脚本与组件链均跑通
+    ready: () => {
+      const box = document.getElementById('changelogList');
+      return Boolean(box && box.children.length > 0);
+    }
+  },
+  {
+    name: 'sidepanel',
+    url: 'sidepanel/sidepanel.html',
+    viewport: { width: 360, height: 640 },
+    // 收藏区初始文案"加载中..."由后台往返后改写（空档案 = "暂无收藏"）
+    ready: () => {
+      const el = document.getElementById('spFavBody');
+      return Boolean(el && el.textContent && el.textContent.trim() !== '加载中...');
+    }
+  },
+  {
+    name: 'hub',
+    url: 'hub/hub.html',
+    viewport: { width: 1280, height: 800 },
+    // 版本号由经典脚本写入；iframe 由 about:blank 切到子页面
+    ready: () =>
+      /^v\d+\.\d+/.test((document.getElementById('hubVersion') || {}).textContent || '') &&
+      document.getElementById('hubFrame').src !== 'about:blank'
+  }
+];
+// 启动冒烟就绪等待上限（超时 = 容器未就绪，判失败而非跳过）
+const SMOKE_READY_TIMEOUT = 8000;
+
 let pass = 0,
   fail = 0;
 function report(name, ok, extra = '') {
@@ -139,10 +198,15 @@ try {
 
   for (const p of PAGES) {
     const page = await context.newPage();
+    // v14.43.1：像素基线页同样收集未捕获异常——脚本启动期抛错（TDZ/引用错误）
+    // 未必改变首屏像素，只看 diff 会漏；启动即红。
+    const bootErrors = [];
+    page.on('pageerror', (e) => bootErrors.push(String((e && e.message) || e)));
     await page.setViewportSize(p.viewport);
     await page.goto(`chrome-extension://${extId}/${p.url}`);
     // 等待渲染稳定（options/dashboard 有异步数据加载）
     await page.waitForTimeout(1500);
+    report(`${p.name} 启动零 pageerror`, bootErrors.length === 0, bootErrors[0] || '');
     // v14.39.0：版本号中性化（基线去版本号——见文件头注）
     await page.evaluate(() => {
       const el = document.getElementById('extVersion');
@@ -212,6 +276,23 @@ try {
         }
       }
     }
+    await page.close();
+  }
+  // 启动冒烟页（v14.43.1）：零 pageerror + 就绪信号；不做像素对比
+  for (const sp of SMOKE_PAGES) {
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String((e && e.message) || e)));
+    await page.setViewportSize(sp.viewport);
+    await page.goto(`chrome-extension://${extId}/${sp.url}`);
+    let ready = true;
+    try {
+      await page.waitForFunction(sp.ready, { timeout: SMOKE_READY_TIMEOUT });
+    } catch {
+      ready = false;
+    }
+    const verdict = bootSmokeVerdict(errors, ready, SMOKE_READY_TIMEOUT);
+    report(`${sp.name} 启动冒烟（零 pageerror · 容器就绪）`, verdict.ok, verdict.detail);
     await page.close();
   }
 } finally {

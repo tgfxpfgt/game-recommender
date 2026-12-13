@@ -304,7 +304,11 @@ async function loadSteamRecommendations() {
                   PP.h('span', { key: i }, t)
                 )
               ),
-              PP.h('a', { href: String(game.url), target: '_blank' }, '🔗 在Steam查看')
+              // v14.43.1（F4）：外链过 safeHref 协议白名单（非 http(s) 不渲染链接）
+              (() => {
+                const steamHref = safeHref(game.url);
+                return steamHref ? PP.h('a', { href: steamHref, target: '_blank' }, '🔗 在Steam查看') : null;
+              })()
             )
           )
         )

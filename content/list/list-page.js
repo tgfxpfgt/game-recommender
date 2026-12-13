@@ -20,6 +20,7 @@ import { isDetailPageByUrl, isHomePageUrl, isListPageByUrl } from '../core/page-
 // v14.26.0 P1-6：消息超时单源
 import { MSG_TIMEOUT_SHORT_MS } from '../core/timeouts.js';
 import { t } from '../../shared/ui-text.js'; // v14.39.0：用户可见文案单源
+import { hostMatchesSite } from '../../shared/site-host.js'; // v14.43.1：站点归属单源
 
 export { isDetailPageByUrl, isHomePageUrl, isListPageByUrl };
 
@@ -465,8 +466,10 @@ function extractGameNamesFromDoc(doc) {
   const covers = {};
   const domain = window.location.hostname;
 
-  const rule = (builder.getSITE_RULES() || []).find((/** @type {any} */ r) =>
-    r.domains.some((/** @type {string} */ d) => domain.includes(d))
+  // v14.43.1（F4）：相等或子域、标签边界严格（shared/site-host 单源）+ domains 异型守卫
+  const rule = (builder.getSITE_RULES() || []).find(
+    (/** @type {any} */ r) =>
+      !!r && Array.isArray(r.domains) && r.domains.some((/** @type {string} */ d) => hostMatchesSite(domain, d))
   );
   if (rule) {
     const cfg = rule.listItem || {};

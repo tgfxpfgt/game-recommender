@@ -38,6 +38,8 @@ export function steamMissingResult(gameName, meta) {
     name: gameName,
     steamMissing: true,
     platformTag: STEAM_MISSING_TAG,
+    // v14.43.1：专属大类——内容侧提示文案按大类选，不再被当成主机条目
+    platformKind: 'steam-missing',
     mcScore: typeof meta.mcScore === 'number' ? meta.mcScore : null,
     mcName: meta.mcName || '',
     mcUserScore: typeof meta.userScore === 'number' ? meta.userScore : null,

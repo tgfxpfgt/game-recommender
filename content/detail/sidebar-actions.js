@@ -198,6 +198,7 @@ export function createSteamActions({ panel, hidePanel, showPanel, renderSteamSid
             name,
             platformOnly: true,
             platformTag: resp.tag,
+            platformKind: resp.kind, // v14.43.1：大类随响应透传（与管线结果同形）
             mcScore: resp.mcScore != null ? resp.mcScore : null,
             mcName: resp.mcName || null,
             genres: [],

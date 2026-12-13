@@ -9,6 +9,7 @@
 import * as common from '../core/common.js';
 // v14.26.0 P1-6：消息超时单源（内容侧不可 import background，见铁律 13）
 import { MSG_TIMEOUT_SHORT_MS } from '../core/timeouts.js';
+import { hostMatchesSite } from '../../shared/site-host.js'; // v14.43.1：站点归属单源
 
 /** @type {Array<any>|null} */
 /** @type {any[]|null} */
@@ -55,13 +56,9 @@ export async function loadSiteRules(force) {
 // 当前站点是否启用图片 appId 直取（规则可配置，默认启用）
 // Is image-appId lookup enabled for the current site? (default on)
 export function isImageAppIdEnabled() {
-  const domain = common.getCurrentDomain();
-  // v10.9：domains 异型守卫（坏规则包缺 domains 曾打崩整批评分流程）
-  const rule = (SITE_RULES || []).find(
-    (/** @type {any} */ r) =>
-      r && Array.isArray(r.domains) && r.domains.some((/** @type {string} */ d) => domain.includes(d))
-  );
-  return rule ? rule.imageAppId !== false : true;
+  // v14.43.1（F4）：与 getAdapter/getSiteFeatures 共用 findRuleByDomain——此前此处
+  // 自持一份 includes 子串匹配（且缺 d 真值守卫，空域名串命中一切主机）
+  return findRuleByDomain()?.imageAppId !== false;
 }
 
 // 根据规则构建站点适配器 / Build a site adapter from its rules
@@ -352,15 +349,18 @@ export function buildSiteAdapters(rules) {
   SITE_ADAPTERS = adapters;
 }
 
-// v9.7.0：按规则 domains 匹配当前站点（与 isImageAppIdEnabled/list-page 一致）。
+// v9.7.0：按规则 domains 匹配当前站点（与 list-page 一致）。
 // 此前用"key 当域名段"匹配（domain.split('.').includes(key)）——内置 6 站能用
 // 纯属 key 恰好等于域名去 TLD 段的巧合；自定义站点（key 如 mysite、domains
 // ['example.com']）永远匹配不上，回退 _default，规则里的选择器全部作废
+// v10.9：domains 异型守卫（坏规则包缺 domains 曾打崩整批评分流程）
+// v14.43.1（F4）：相等或子域、标签边界严格（shared/site-host 单源）——此前用
+// includes 子串匹配，仿冒域 `notxdgame.com` 同样选中本站适配器
 function findRuleByDomain() {
   const domain = common.getCurrentDomain();
   return (SITE_RULES || []).find(
     (/** @type {any} */ r) =>
-      r && Array.isArray(r.domains) && r.domains.some((/** @type {string} */ d) => d && domain.includes(d))
+      r && Array.isArray(r.domains) && r.domains.some((/** @type {string} */ d) => hostMatchesSite(domain, d))
   );
 }
 

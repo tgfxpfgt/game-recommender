@@ -14,6 +14,7 @@ import { cleanGameName, parseGameTitle } from '../core/title-parser.js';
 import { recordDownloadUrl } from '../storage/download-urls.js';
 import { getSearchCache, setSearchCache } from '../storage/search-cache.js';
 import { Logger } from '../storage/logger.js';
+import { hostMatchesSite } from '../../shared/site-host.js'; // v14.43.1：站点归属单源
 
 // 链接匹配度评分（0-100）：规范化后全等/包含/分段/跨语言独立比较
 // Link match score (0-100): normalized equality/inclusion/segments/cross-language
@@ -301,7 +302,8 @@ export async function searchDownloadSites(gameName, appId, siteKeys = null) {
           try {
             const baseHost = new URL(site.base).hostname;
             const detailHost = new URL(detailUrl).hostname;
-            if (detailHost === baseHost || detailHost.endsWith('.' + baseHost)) {
+            // v14.43.1（F4）：相等或子域判定收敛 shared/site-host 单源（原内联同式副本）
+            if (hostMatchesSite(detailHost, baseHost)) {
               safeDetailUrl = detailUrl;
             }
           } catch {

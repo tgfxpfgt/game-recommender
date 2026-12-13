@@ -58,15 +58,34 @@ const COVERAGE_EXEMPT = [
   'content/module-loaders.js'
 ];
 
-function run(cmd) {
+function run(cmd, cwd = ROOT) {
   try {
-    return execSync(cmd, { cwd: ROOT, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return execSync(cmd, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     // v14.2.0（复审轮 P0-2-b）：捕获退出码友好报错——此前 execSync 异常直接
     // 冒泡，门禁以"崩溃"形态出现且覆盖率表格根本不产出。
     const out = (String(e.stdout || '') + '\n' + String(e.stderr || '')).slice(-2000);
     console.error(`❌ 命令失败（exit ${e.status}）: ${cmd}\n${out}`);
     process.exit(1);
+  }
+}
+
+/**
+ * 不退出的 git 探测：失败返回 null，交调用方降级。
+ * v14.43.1 复核实测：此前 merge-base 探测走 run()——命令失败即 exit 1，注释里
+ * "无 origin/main 时回退 HEAD~1"的降级路径**永远不可达**（origin/main 缺失 =
+ * 无远程跟踪引用的单分支克隆/浅克隆，门禁直接以"命令失败"崩溃）。探测类命令
+ * 改走本函数。注意：无 git ≠ 通过——其余取数命令仍走 run()（失败即红）。
+ * Non-fatal git probe (null on failure) so the documented fallback can run.
+ * @param {string} cmd
+ * @param {string} cwd
+ * @returns {string|null}
+ */
+function probeGit(cmd, cwd = ROOT) {
+  try {
+    return execSync(cmd, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch {
+    return null;
   }
 }
 
@@ -80,9 +99,9 @@ function run(cmd) {
 //    且门禁通常在推送前跑 1 次，重跑成本可接受。
 //    Baseline is derived purely from git (committed-since-main ∪ uncommitted).
 /** @returns {string[]} */
-function diffAddedFiles(baseArgs) {
+function diffAddedFiles(baseArgs, cwd = ROOT) {
   try {
-    return run(`git diff --name-only --diff-filter=A ${baseArgs}`)
+    return run(`git diff --name-only --diff-filter=A ${baseArgs}`, cwd)
       .split('\n')
       .map((f) => f.trim())
       .filter(Boolean);
@@ -91,33 +110,48 @@ function diffAddedFiles(baseArgs) {
   }
 }
 
-/** @returns {string[]} 相对基线的新增业务文件（.js/.mjs，COVERED_DIRS 内、非豁免） */
-export function computeNewFiles() {
+/**
+ * 相对基线的新增业务文件（.js/.mjs，COVERED_DIRS 内、非豁免）。
+ * v14.43.1：`cwd` 参数（默认仓库根）——单测用临时 git 仓库验证基线回退可达；
+ * 外层异常不再"跳过"（返回空集 = 放行无测试的新增文件）而是判红。
+ * New business files since the baseline; a baseline that cannot be computed
+ * fails the gate instead of silently passing.
+ * @param {string} [cwd]
+ * @returns {string[]}
+ */
+export function computeNewFiles(cwd = ROOT) {
   try {
+    const mergeBase = probeGit('git merge-base HEAD origin/main', cwd);
+    const hasOriginMain = mergeBase !== null && Boolean(mergeBase.trim());
+    const hasParent = probeGit('git rev-parse --verify --quiet HEAD~1', cwd) !== null;
     /** @type {string} */
-    let committedBase;
-    try {
-      committedBase = run('git merge-base HEAD origin/main').trim() + '..HEAD';
-    } catch {
-      committedBase = 'HEAD~1..HEAD';
-      console.log('⚠️ 无 origin/main 基线，已提交部分按 HEAD~1 计算');
-    }
+    const committedBase = hasOriginMain
+      ? mergeBase.trim() + '..HEAD'
+      : hasParent
+        ? 'HEAD~1..HEAD' // 回退可达（v14.43.1）：无 origin/main 的克隆按上一提交算
+        : ''; // 单提交仓库：无"上一提交"可比，只剩未提交新增（HEAD diff ∪ 未跟踪）
+    if (!hasOriginMain) console.log('⚠️ 无 origin/main 基线，已提交部分按 HEAD~1 计算');
     // v14.29.1：未跟踪新增（git add 前）此前不进集合——`--diff-filter=A`
     // 只覆盖已跟踪 diff，新建文件在 gate:fast 提交前窗口被静默跳过（漏检）。
     // 并入 ls-files --others（排除 gitignored），补齐变更面。
     // Untracked new files were silently skipped before (diff-filter=A only
     // sees tracked adds); merge ls-files --others to close the gap.
-    const untracked = run('git ls-files --others --exclude-standard')
+    const untracked = run('git ls-files --others --exclude-standard', cwd)
       .split('\n')
       .map((f) => f.trim())
       .filter(Boolean);
-    const added = new Set([...diffAddedFiles(committedBase), ...diffAddedFiles('HEAD'), ...untracked]);
+    const added = new Set([
+      ...(committedBase ? diffAddedFiles(committedBase, cwd) : []),
+      ...diffAddedFiles('HEAD', cwd),
+      ...untracked
+    ]);
     return [...added].filter(
       (f) => /\.(js|mjs)$/.test(f) && COVERED_DIRS.some((d) => f.startsWith(d + '/')) && !COVERAGE_EXEMPT.includes(f)
     );
-  } catch {
-    console.log('⚠️ 基线 diff 失败，跳过覆盖率门禁');
-    return [];
+  } catch (e) {
+    // v14.43.1：基线算不出来 ≠ 通过——"跳过"即放行无测试的新增文件（fail-closed）
+    console.error(`❌ 新增文件集计算失败（无法确定基线 = 不能判通过）: ${String(e && e.message ? e.message : e)}`);
+    process.exit(1);
   }
 }
 

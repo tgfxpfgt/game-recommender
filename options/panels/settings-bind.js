@@ -53,13 +53,23 @@
   // ============ Test LLM Connection / 测试 LLM 连接 ============
   // v14.5.0 B8：端点探测单点——fetch → {ok, status, data} 形状 + 错误归一
   // （原 local/openai 两分支各自手写 response.ok 判定与 JSON 容错）。
-  // Unified endpoint probe (B8): one fetch → {ok, status, data} shape for both
-  // provider branches; error text assembly stays at the call site.
-  /** @param {string} url @param {RequestInit} [init] */
-  async function probeEndpoint(url, init) {
-    const response = await fetch(url, init);
-    const data = await response.json().catch(() => /** @type {null} */ (null));
-    return { ok: response.ok, status: response.status, data };
+  // v14.43.1（复审 P3-3）：探测改走后台 TEST_LLM_CONNECTION——页面裸 fetch
+  // 无超时（端点挂起则"测试中..."永驻），且绕过真实推理链路的端点准入
+  // （远程端点必须 https/非私有地址——否则 Bearer 密钥会被发往 http/内网地址）。
+  // 后台与 callLlm 同一准入与超时单源（fetchTimeoutLlmMs=25s），故消息层兜底
+  // 超时须更长（页面层不可 import background：文件顶具名常量）。
+  // The probe now goes through the background action so admission rules and the
+  // timeout match the real inference path.
+  const LLM_PROBE_MSG_TIMEOUT_MS = 30000;
+
+  /** @param {{provider: string, endpoint: string, apiKey?: string, model?: string}} cfg */
+  async function probeEndpoint(cfg) {
+    const r = await globalThis.__GR_MSG__.sendMessage({ action: 'TEST_LLM_CONNECTION', ...cfg }, undefined, {
+      timeout: LLM_PROBE_MSG_TIMEOUT_MS
+    });
+    if (!r || typeof r !== 'object') throw new Error('后台无响应');
+    if (!r.success) throw new Error(String(r.error || 'unknown'));
+    return { ok: !!r.ok, status: Number(r.status) || 0, data: r.data };
   }
 
   async function testLLMConnection() {
@@ -73,6 +83,8 @@
     const model = document.getElementById('llmModel').value;
 
     // v14.26.0 P2-15：本地端点权限按需申请（点击"测试连接"即用户手势）
+    // v14.43.1：请求改由后台发出，但本地端点的可选 host 权限仍是本扩展的
+    // 权限面（后台 fetch 同受其约束），申请逻辑保持不变
     if (!(await ensureLocalEndpointPermission(endpoint))) {
       resultEl.textContent = '❌ 未授予本地端点访问权限（请重新允许后重试）';
       resultEl.className = 'test-result error';
@@ -83,8 +95,7 @@
       let result;
       if (provider === 'local') {
         // Ollama - 测试模型列表
-        const testUrl = endpoint.replace('/api/generate', '/api/tags');
-        result = await probeEndpoint(testUrl, { method: 'GET' });
+        result = await probeEndpoint({ provider, endpoint, model });
         if (!result.ok) throw new Error(`HTTP ${result.status}`);
         const models = Array.isArray(result.data && result.data.models) ? result.data.models : []; // v10.9：异型守卫
         const hasModel = models.some((/** @type {any} */ m) => String((m && m.name) || '').includes(model));
@@ -95,18 +106,7 @@
         }
       } else {
         // OpenAI 兼容接口
-        result = await probeEndpoint(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`
-          },
-          body: JSON.stringify({
-            model: model,
-            messages: [{ role: 'user', content: 'hi' }],
-            max_tokens: 5
-          })
-        });
+        result = await probeEndpoint({ provider, endpoint, apiKey, model });
         if (!result.ok) {
           throw new Error((result.data && result.data.error && result.data.error.message) || `HTTP ${result.status}`);
         }

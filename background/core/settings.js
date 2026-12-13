@@ -35,12 +35,40 @@ export function deepMergeSettings(base, stored) {
     // 覆盖为 null（SAVE_SETTINGS 契约只校验顶层，嵌套 null 可入库；此后
     // engine 读 settings.weights.clickRate 直接抛错，整批推荐请求失败）
     if (v === undefined || v === null) continue;
-    if (isPlainObject(base[k]) && isPlainObject(v)) {
-      out[k] = deepMergeSettings(base[k], v);
-    } else if (typeof v === typeof base[k] || base[k] === undefined) {
+    const bk = base[k];
+    if (isPlainObject(bk) && isPlainObject(v)) {
+      out[k] = deepMergeSettings(bk, v);
+    } else if (bk === undefined || (typeof v === typeof bk && Array.isArray(v) === Array.isArray(bk))) {
+      // v14.43.1（复审 P3-7）：数组与普通对象的 typeof 同为 'object'——此前仅比
+      // typeof，存储里的 {} 能顶掉默认值 []（或反之），随后 .map/.filter 等数组
+      // 方法在消费方直接抛错。形态必须同为数组或同非数组才接受。
+      // Arrays and plain objects share typeof 'object': the array/non-array
+      // shape must match too, or a stored {} replaces a default [].
       out[k] = v;
     }
     // 类型不一致：保留默认值 / type mismatch: keep the default
+  }
+  return out;
+}
+
+/**
+ * 顶层键白名单（纯函数，可单测）。
+ * v14.43.1（复审 P3-5）：SAVE_SETTINGS 此前只校验"是个纯对象"就整包落盘——任何
+ * 调用方都能把任意键写进设置存储（臃肿数据/伪字段长期驻留并随备份导出）。
+ * 现以 DEFAULT_SETTINGS 的键集合为准：表外顶层键不落盘、不出缓存。
+ * （嵌套组的键不做白名单：组内新增键由各组的默认值对象在 deepMerge 时补齐。）
+ * / Top-level key whitelist: only keys declared in DEFAULT_SETTINGS are
+ * persisted or served; unknown keys are dropped on save and on read.
+ * @param {any} settings
+ * @returns {Record<string, any>}
+ */
+export function pickKnownSettingsKeys(settings) {
+  if (!isPlainObject(settings)) return {};
+  /** @type {Record<string, any>} */
+  const out = {};
+  for (const k of Object.keys(DEFAULT_SETTINGS)) {
+    const v = /** @type {Record<string, any>} */ (settings)[k];
+    if (v !== undefined) out[k] = v;
   }
   return out;
 }
@@ -61,13 +89,17 @@ export async function initStorage() {
  */
 export async function getSettings() {
   const now = Date.now();
+  // v14.43.1（复审 P3-4）：返回缓存对象的**深拷贝**——此前把缓存本身交给调用方，
+  // 任何就地改字段（改了没保存）都会驻留缓存直到下一次过期重读，后续读到的
+  // 设置与已持久化内容不一致（"幽灵设置"）。Returns a deep copy: in-place
+  // edits by callers can no longer leak into the cache.
   if (settingsCache && now - settingsCacheTime < SETTINGS_CACHE_TTL) {
-    return settingsCache;
+    return structuredClone(settingsCache);
   }
   const stored = await dataStore.readModule(DB_KEYS.SETTINGS);
-  settingsCache = /** @type {any} */ (deepMergeSettings(DEFAULT_SETTINGS, stored || {}));
+  settingsCache = /** @type {any} */ (deepMergeSettings(DEFAULT_SETTINGS, pickKnownSettingsKeys(stored || {})));
   settingsCacheTime = now;
-  return /** @type {import('./types.js').AppSettings} */ (settingsCache);
+  return /** @type {import('./types.js').AppSettings} */ (structuredClone(settingsCache));
 }
 
 // v10.8 B-2：数值设置键范围表（纵深防御——前端已回默认，后台保存时二次钳制，
@@ -134,7 +166,9 @@ function broadcastSettingsChanged() {
 // 保存设置（同步刷新 TTL 配置）/ Save settings (refresh TTL config)
 /** @param {Record<string, any>} [settings] - 缺省按空覆盖合并（deepMergeSettings 空安全） */
 export async function saveSettings(settings) {
-  const clamped = clampNumericSettings(settings); // v10.8 B-2
+  // v14.43.1（复审 P3-5）：顶层键白名单先于钳制——表外键不落盘
+  const picked = pickKnownSettingsKeys(settings);
+  const clamped = clampNumericSettings(picked); // v10.8 B-2
   await dataStore.writeModule(DB_KEYS.SETTINGS, clamped);
   settingsCache = /** @type {any} */ (deepMergeSettings(DEFAULT_SETTINGS, clamped || {}));
   settingsCacheTime = Date.now();

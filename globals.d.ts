@@ -47,6 +47,7 @@ declare global {
   var escapeHtml: (text: string) => string; // shared/escape.js 经典注入
   var __GR_SETTINGS_UTILS__: any; // shared/settings-utils.js（补丁保存/主题/跳转）
   var escapeAttr: (text: string) => string;
+  var safeHref: (raw: unknown, base?: string) => string; // v14.43.1（F4）：href 协议白名单（shared/escape.js）
   // v15 构建器 banner 注入（dist 产物专用；源码模式未定义——typeof 保护访问）
   // Builder banner-injected globals (dist only; typeof-guarded in source mode)
   var __GR_BUNDLE__: boolean | undefined;

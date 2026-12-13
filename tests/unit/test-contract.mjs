@@ -398,6 +398,38 @@ test('GET_ITAD_LOWEST 合法（v10.9 白名单修复的契约侧回归锚）', (
   expect(validateMessage('GET_ITAD_LOWEST', {}).ok).toEqual(false);
 });
 
+// ============ v14.43.1（复审 P3-3）：TEST_LLM_CONNECTION（设置页"测试连接"走后台）============
+test('TEST_LLM_CONNECTION 三种 provider + http(s) 端点合法', () => {
+  expect(
+    validateMessage('TEST_LLM_CONNECTION', {
+      provider: 'local',
+      endpoint: 'http://localhost:11434/api/generate',
+      model: 'qwen'
+    }).ok
+  ).toEqual(true);
+  expect(
+    validateMessage('TEST_LLM_CONNECTION', {
+      provider: 'openai',
+      endpoint: 'https://api.example.com/v1/chat/completions',
+      apiKey: 'sk-x',
+      model: 'gpt'
+    }).ok
+  ).toEqual(true);
+  expect(validateMessage('TEST_LLM_CONNECTION', { provider: 'custom', endpoint: 'https://x.y/z' }).ok).toEqual(true);
+});
+test('TEST_LLM_CONNECTION 异型拒绝（provider 白名单 / 非 URL / 超长密钥）', () => {
+  expect(validateMessage('TEST_LLM_CONNECTION', { provider: 'evil', endpoint: 'https://x.y/z' }).ok).toEqual(false);
+  expect(validateMessage('TEST_LLM_CONNECTION', { provider: 'openai', endpoint: 'not a url' }).ok).toEqual(false);
+  expect(
+    validateMessage('TEST_LLM_CONNECTION', { provider: 'openai', endpoint: 'https://x.y/z', apiKey: 'k'.repeat(501) })
+      .ok
+  ).toEqual(false);
+  expect(validateMessage('TEST_LLM_CONNECTION', {}).ok).toEqual(false);
+});
+test('TEST_LLM_CONNECTION 不对内容侧开放（仅扩展页）', () => {
+  expect(mod.CONTENT_ALLOWED_ACTIONS.has('TEST_LLM_CONNECTION')).toEqual(false);
+});
+
 // ============ v10.9.1：IMPORT_DATA 大载荷契约收紧（关 fail-open 面）============
 test('IMPORT_DATA 缺 data 拒绝（此前放行到 handler）', () => {
   expect(validateMessage('IMPORT_DATA', {}).ok).toEqual(false);

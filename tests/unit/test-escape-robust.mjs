@@ -41,6 +41,52 @@ describe('escapeAttr 鲁棒性（v10.8.1 回归）', () => {
   });
 });
 
+// v14.43.1（F4）：href 协议白名单收敛 shared/escape.js 全局 safeHref 单源——
+// 此前内容侧 tracking.js / qr-unlock.js / freegames.js 各持一份，扩展页其余动态
+// href 无兜底。escapeAttr 只转义不拦伪协议，渲染进 href 的外部 URL 必须过这里。
+describe('safeHref 协议白名单（v14.43.1 单源）', () => {
+  const safeHref = /** @type {any} */ (globalThis).safeHref;
+
+  it('仅 http(s) 放行并返回归一化绝对 URL', () => {
+    expect(safeHref('https://example.com/a?b=1#c')).toEqual('https://example.com/a?b=1#c');
+    expect(safeHref('HTTP://EXAMPLE.com/')).toEqual('http://example.com/');
+    expect(safeHref('  https://example.com/x  ')).toEqual('https://example.com/x');
+  });
+
+  it('伪协议 / 本地协议 / 不可解析 / 空值 / 异型 → 空串', () => {
+    expect(safeHref('javascript:alert(1)')).toEqual('');
+    expect(safeHref('JaVaScRiPt:alert(1)')).toEqual('');
+    expect(safeHref('java\tscript:alert(1)')).toEqual(''); // 制表符/换行剥离后仍是伪协议
+    expect(safeHref('data:text/html,<script>alert(1)</script>')).toEqual('');
+    expect(safeHref('vbscript:msgbox(1)')).toEqual('');
+    expect(safeHref('file:///C:/Windows')).toEqual('');
+    expect(safeHref('chrome-extension://abc/x.html')).toEqual('');
+    expect(safeHref('blob:https://x/123')).toEqual('');
+    expect(safeHref('ftp://example.com/')).toEqual('');
+    expect(safeHref('not a url')).toEqual(''); // 相对串且无 base（Node 环境）→ 不可解析
+    expect(safeHref('123')).toEqual('');
+    expect(safeHref(null)).toEqual('');
+    expect(safeHref(undefined)).toEqual('');
+    expect(safeHref('')).toEqual('');
+    expect(safeHref({ toString: () => 'javascript:alert(1)' })).toEqual('');
+    expect(safeHref(['javascript:alert(1)'])).toEqual('');
+  });
+
+  it('显式 base：相对路径按 base 解析（下载站相对详情链接），伪协议仍被拦', () => {
+    expect(safeHref('/game/123.html', 'https://www.xdgame.com/list/')).toEqual('https://www.xdgame.com/game/123.html');
+    expect(safeHref('javascript:alert(1)', 'https://www.xdgame.com/')).toEqual('');
+    // 协议相对 //evil 归一为 http(s)——是否同域是调用方的判定职责（非协议白名单范畴）
+    expect(safeHref('//evil.com/x', 'https://www.xdgame.com/')).toEqual('https://evil.com/x');
+  });
+
+  it('内容侧 common.safeHref 与全局单源同值（内容 ESM 模块的消费入口）', async () => {
+    const common = await import('../../content/core/common.js');
+    for (const raw of ['javascript:alert(1)', 'data:x', 'https://x.com/a', '', null, 42]) {
+      expect(common.safeHref(raw)).toEqual(safeHref(raw));
+    }
+  });
+});
+
 describe('候选 appId 规范化（v10.8.1 回归）', () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -1,9 +1,9 @@
 /**
  * 游戏雷达 Game Radar - 内容脚本公共工具 / Content Common
  *
- * 命名空间 __GR__ 的初始化与通用工具（转义、站点、消息）。
- * 内容脚本各模块通过 globalThis.__GR__ 共享函数（module-manifest ESM 装载，
- * 经典脚本时代注释——v14.6.3 澄清：本文件是 ESM 模块）。
+ * 内容脚本公共工具（转义、站点判定、消息）——ESM 模块，`__GR__` 全局命名空间
+ * 已退场（v14.6.3 澄清：模块间依赖由 ESM import 图表达，经典脚本时代的
+ * "命名空间 __GR__ 初始化"说法只对仍注入的经典脚本 shared/escape.js 成立）。
  * Namespace init + common utilities (escaping, site, messaging) shared across
  * content-script modules via globalThis.__GR__ (ESM via module-manifest).
  */
@@ -40,6 +40,25 @@ function escapeAttrLocal(text) {
 }
 const escapeHtml = typeof globalThis.escapeHtml === 'function' ? globalThis.escapeHtml : escapeHtmlLocal;
 const escapeAttr = typeof globalThis.escapeAttr === 'function' ? globalThis.escapeAttr : escapeAttrLocal;
+
+// v14.43.1（F4）：href 协议白名单——单源 = shared/escape.js 全局 safeHref（仅
+// http(s) 放行，返回归一化绝对 URL，其余空串）；未注入经典脚本的测试环境回退
+// 同式本地实现。规则包/页面可控 URL 渲染进 href 前必须过这里（escapeAttr 不拦
+// javascript: 伪协议）。此前 tracking.js 自持一份、qr-unlock.js 内联一份。
+// href scheme whitelist: single source is the shared global; local fallback
+// mirrors it for test environments without the classic script.
+/** @param {unknown} raw @param {string} [base] */
+function safeHrefLocal(raw, base) {
+  if (raw === null || raw === undefined || raw === '') return '';
+  try {
+    const b = base !== undefined ? base : typeof location !== 'undefined' ? location.href : undefined;
+    const u = new URL(String(raw), b);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
+  } catch {
+    return '';
+  }
+}
+const safeHref = typeof globalThis.safeHref === 'function' ? globalThis.safeHref : safeHrefLocal;
 
 // 相对时间格式化（内容脚本统一实现，替代各浮窗独立实现）
 // Relative-time formatting (shared by all content floats)
@@ -202,6 +221,7 @@ export {
   getCurrentDomain,
   escapeHtml,
   escapeAttr,
+  safeHref,
   formatRelativeTime,
   cleanPageTitle,
   trackEvent,

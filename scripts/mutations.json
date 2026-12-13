@@ -110,6 +110,346 @@
       "replace": "var wlStatusPreact = null;",
       "check": "npx vitest run tests/integration/test-integrity.mjs",
       "caughtBy": "integrity：welcome.js TDZ 行序守卫用例（ensureWlPreact 定义须先于首次调用——var 提升放回即红）"
+    },
+    {
+      "id": "sourcetree-guard-log-only",
+      "class": "C",
+      "defect": "源码树（未构建）装载守卫只写日志：内容管线死、页面徽章 0 个而用户看不到任何提示（v14.39.0 坏包事件的直接原因；铁律 15）",
+      "file": "content/tracker.js",
+      "find": "showSourceTreeBanner();",
+      "replace": "void 0;",
+      "check": "npx vitest run tests/sim/sim-badges.mjs",
+      "caughtBy": "sim：8i 源码树守卫可见横幅用例（非打包分支必须调用横幅函数且真实创建可见元素）"
+    },
+    {
+      "id": "platform-tooltip-by-tag",
+      "class": "B",
+      "defect": "平台提示文案按徽章标签判断：标签具体化（Switch 模拟器 → NS）后模拟器条目被套上主机提示、Steam 未发售条目落入主机文案，静默失效",
+      "file": "content/list/badges/working.js",
+      "find": "r.platformKind || (r.steamMissing ? 'steam-missing' : r.platformTag === '模拟器' ? 'emulator' : 'console');",
+      "replace": "r.platformTag === '模拟器' ? 'emulator' : 'console';",
+      "check": "npx vitest run tests/sim/sim-badges.mjs",
+      "caughtBy": "sim：8h 平台提示文案按大类 platformKind 用例（emulator+NS 必须是模拟器文案）"
+    },
+    {
+      "id": "sourcetree-packaged-as-release",
+      "class": "A",
+      "defect": "发布包打包源是源码树（非 dist）：v14.39.0 公开包装的是仓库根，内容管线死、徽章 0 个，而三层门禁全绿",
+      "file": "scripts/package.mjs",
+      "find": "if (!/__GR_BUNDLE__\\s*=\\s*true/.test(readFileSync(trackerPath, 'utf-8'))) {",
+      "replace": "if (false) {",
+      "check": "npx vitest run tests/unit/test-release-artifact.mjs",
+      "caughtBy": "unit：发布产物链路套件「tracker 非打包形态（源码树冒充 dist）即红」用例"
+    },
+    {
+      "id": "bare-preact-left-in-bundle",
+      "class": "A",
+      "defect": "发布产物残留裸包名 preact：内容脚本在浏览器里无法解析说明符，内容管线整体失败（v14.38.0 引入的故障形态）",
+      "file": "scripts/package.mjs",
+      "find": "if (hit >= 0) errors.push(`dist/${rel}:${hit + 1} 残留裸包名 preact 说明符（打包产物必须自包含）`);",
+      "replace": "if (false) errors.push(`dist/${rel}:${hit + 1} 残留裸包名 preact 说明符（打包产物必须自包含）`);",
+      "check": "npx vitest run tests/unit/test-release-artifact.mjs",
+      "caughtBy": "unit：发布产物链路套件「打包产物残留裸包名 preact 即红」用例"
+    },
+    {
+      "id": "selector-stale-suite-path",
+      "class": "G",
+      "defect": "选测器显式套件路径写错：vitest 把位置参数当过滤器，不存在的路径静默零命中——定向验证长期只跑 5/7 套件且全绿",
+      "file": "scripts/test-changed.mjs",
+      "find": "'tests/integration/test-handlers.mjs', // action 消费链路",
+      "replace": "'tests/unit/test-handlers.mjs', // action 消费链路",
+      "check": "npx vitest run tests/unit/test-gate-tools.mjs",
+      "caughtBy": "unit：门禁工具套件「显式套件路径完整性」用例（路径必须存在且在 vitest include 内）"
+    },
+    {
+      "id": "coverage-baseline-fallback-unreachable",
+      "class": "C",
+      "defect": "覆盖率门禁的基线探测命令一失败即致命退出：注释承诺的「无 origin/main 回退 HEAD~1」永远不可达（无远程跟踪引用的克隆直接以崩溃形态出现）",
+      "file": "scripts/coverage-gate.mjs",
+      "find": "const mergeBase = probeGit('git merge-base HEAD origin/main', cwd);",
+      "replace": "const mergeBase = run('git merge-base HEAD origin/main', cwd);",
+      "check": "npx vitest run tests/unit/test-gate-tools.mjs",
+      "caughtBy": "unit：门禁工具套件「无 origin/main → 回退 HEAD~1..HEAD 可达」用例（探测失败不得退出，须走回退分支）"
+    },
+    {
+      "id": "empty-match-passes-explicit-list",
+      "class": "G",
+      "defect": "vitest 空匹配一律按通过：显式清单路径写错/套件改名后零测试退出仍判绿（npm run test:changed 曾指向 vitest run --changed 恒空转）",
+      "file": "scripts/test-changed.mjs",
+      "find": "if (isRelatedRun(cmd) && /no related tests found|no test files found/i.test(out)) return 'empty-related';",
+      "replace": "if (/no related tests found|no test files found/i.test(out)) return 'empty-related';",
+      "check": "npx vitest run tests/unit/test-gate-tools.mjs",
+      "caughtBy": "unit：门禁工具套件「显式清单零命中 → fail」用例"
+    },
+    {
+      "id": "xss-scan-entry-blind",
+      "class": "G",
+      "defect": "XSS 插值扫描入口失明：旧入口'含 .innerHTML = 的行'在 innerHTML 退役后命中 0 行，检出恒 0 ≤ 基线仍判绿——只降不升的棘轮实为空转（无下限、无登记项对照）",
+      "file": "tests/integration/html-lexer.mjs",
+      "find": "for (const k of tokenize(src)) {",
+      "replace": "for (const k of []) {",
+      "check": "npx vitest run tests/integration/test-integrity-security.mjs",
+      "caughtBy": "integration：『XSS 未防护插值：检出集 ≡ 登记白名单（双向）』——扫描致盲 → 登记项失配判陈旧即红"
+    },
+    {
+      "id": "xss-new-interp-unregistered",
+      "class": "G",
+      "defect": "HTML 模板新增裸插值（页面可控的游戏名直接进 dangerouslySetInnerHTML）未做转义——默认放行等于没有护栏",
+      "file": "content/detail/render/match-confidence-row.js",
+      "find": "${label}</span>",
+      "replace": "${data.matchName}</span>",
+      "check": "npx vitest run tests/integration/test-integrity-security.mjs",
+      "caughtBy": "integration：『XSS 未防护插值：检出集 ≡ 登记白名单（双向）』——新增未登记即红"
+    },
+    {
+      "id": "dom-sinks-blind-to-preact-sink",
+      "class": "G",
+      "defect": "DOM sink 门禁对现行 sink 零覆盖：innerHTML 退役后唯一 sink 是 dangerouslySetInnerHTML，而正则不含它且只减不增——实测 0 ≤ 基线 1 恒绿（v14.43.1 复审坐实）",
+      "file": "scripts/check-dom-sinks.mjs",
+      "find": "insertAdjacentHTML\\s*\\(|dangerouslySetInnerHTML\\s*:",
+      "replace": "insertAdjacentHTML\\s*\\(",
+      "check": "node scripts/check-dom-sinks.mjs",
+      "caughtBy": "脚本：DOM sink 基线锁（基线须与实测精确相等——扫描致盲后实测 0 ≠ 基线 10 即红）"
+    },
+    {
+      "id": "rating-badge-nonfinite-unchecked",
+      "class": "B",
+      "defect": "缓存面板好评率徽章对非有限数不设防：NaN/Infinity/异型对象经裸插值进原始 HTML（dangerouslySetInnerHTML 上游 formatter，铁律 1）",
+      "file": "options/panels/cache-formatters.js",
+      "find": "if (rate === null || rate === undefined || !Number.isFinite(r)) {",
+      "replace": "if (rate === null || rate === undefined) {",
+      "check": "npx vitest run tests/unit/test-options-render.mjs",
+      "caughtBy": "unit：options 渲染套件「缓存面板 formatter：rate 数值归一 + 新鲜度 title 转义」用例（异型 rate 必须走「暂无」分支）"
+    },
+    {
+      "id": "rating-badge-bare-interp",
+      "class": "B",
+      "defect": "好评率徽章输出裸插值原始入参：valueOf/toString 不对称对象通过数值判定、字符串化出恶意串进原始 HTML（铁律 1）",
+      "file": "options/panels/cache-formatters.js",
+      "find": ">${r}%</span>",
+      "replace": ">${rate}%</span>",
+      "check": "npx vitest run tests/unit/test-options-render.mjs",
+      "caughtBy": "unit：options 渲染套件同一用例的「不对称对象」断言（输出必须是归一值 r，不得含原始入参字符串）"
+    },
+    {
+      "id": "freshness-title-unescaped",
+      "class": "B",
+      "defect": "模块新鲜度标签的 title 属性拼入设置值 cacheTtls.*.unit 未转义：属性上下文引号闭合即可注入标签（原始 HTML sink 上游）",
+      "file": "options/panels/cache-formatters.js",
+      "find": "const title = escapeAttr((ok ? '缓存有效' : '缺失或已过期') + ttlText(ttlKey));",
+      "replace": "const title = (ok ? '缓存有效' : '缺失或已过期') + ttlText(ttlKey);",
+      "check": "npx vitest run tests/unit/test-options-render.mjs",
+      "caughtBy": "unit：options 渲染套件同一用例的「新鲜度 title 转义」断言（输出不得含未转义 <img）"
+    },
+    {
+      "id": "host-substring-lookalike",
+      "class": "B",
+      "defect": "站点归属用子串匹配：仿冒域（notxdgame.com / store.steampowered.com.evil.tld）同样命中追踪开关、Steam 页功能、适配器选择与下载网址缓存归属",
+      "file": "shared/site-host.js",
+      "find": "return h === s || h.endsWith('.' + s);",
+      "replace": "return h.includes(s);",
+      "check": "npx vitest run tests/unit/test-match-consensus.mjs",
+      "caughtBy": "unit：『站点归属单源 shared/site-host』真值表（前缀/后缀仿冒域必须不命中）"
+    },
+    {
+      "id": "href-pseudo-scheme-passed",
+      "class": "B",
+      "defect": "href 协议白名单放行伪协议：javascript:/data: 链接渲染进宿主页面（escapeAttr 只转义不拦伪协议）",
+      "file": "shared/escape.js",
+      "find": "return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';",
+      "replace": "return u.href;",
+      "check": "npx vitest run tests/unit/test-escape-robust.mjs",
+      "caughtBy": "unit：『safeHref 协议白名单』伪协议/本地协议必须返回空串"
+    },
+    {
+      "id": "cache-download-url-bare-href",
+      "class": "B",
+      "defect": "缓存面板下载网址 href 未经协议白名单：页面可控的点击采集 URL（可为 javascript:/data:）直接进原始 HTML 锚点",
+      "file": "options/panels/cache-formatters.js",
+      "find": "const href = safeHref(primaryUrl);",
+      "replace": "const href = String(primaryUrl || '');",
+      "check": "npx vitest run tests/unit/test-options-render.mjs",
+      "caughtBy": "unit：options 渲染套件缓存 formatter 用例（data: 主网址不得渲染为 <a）"
+    },
+    {
+      "id": "sidepanel-claim-link-unguarded",
+      "class": "B",
+      "defect": "侧栏限免领取链接直接取条目 url：非 http(s) 值（javascript:）照常渲染为可点链接",
+      "file": "sidepanel/sidepanel.js",
+      "find": "const claimHref = safeHref(g.url);",
+      "replace": "const claimHref = String(g.url || '');",
+      "check": "npx vitest run tests/unit/test-sidepanel.mjs",
+      "caughtBy": "unit：SidePanel 套件『领取链接过 safeHref』用例（javascript: 条目不得出现 <a>）"
+    },
+    {
+      "id": "selector-full-run-signal-false-green",
+      "class": "D",
+      "defect": "全量测试子进程被信号杀死（status=null）时 `r.status || 0` 判成退出 0——测试进程崩溃反而绿（复审 P2-4）",
+      "file": "scripts/test-changed.mjs",
+      "find": "process.exit(exitCodeOf(r.status, r.signal));",
+      "replace": "process.exit(r.status || 0);",
+      "check": "npx vitest run tests/unit/test-gate-tools.mjs",
+      "caughtBy": "unit：test-gate-tools 调用点源码守卫（runFull 必须走 exitCodeOf）"
+    },
+    {
+      "id": "selector-exit-code-null-passes",
+      "class": "D",
+      "defect": "exitCodeOf 把 status=null 当通过（`!status` 把 0 与 null 同判）",
+      "file": "scripts/test-changed.mjs",
+      "find": "if (status === 0) return 0;",
+      "replace": "if (!status) return 0;",
+      "check": "npx vitest run tests/unit/test-gate-tools.mjs",
+      "caughtBy": "unit：exitCodeOf 真值表（信号杀死 → 1）"
+    },
+    {
+      "id": "selector-targeted-early-exit",
+      "class": "D",
+      "defect": "白名单命中后定向验证直接 exit——同批其余变更面（被改的测试文件自身/页面层/sim）不再执行（复审 P2-4）",
+      "file": "scripts/test-changed.mjs",
+      "find": "  return ok;\n}\n\n// ---- 主流程 / Main ----",
+      "replace": "  process.exit(ok ? 0 : 1);\n}\n\n// ---- 主流程 / Main ----",
+      "check": "npx vitest run tests/unit/test-gate-tools.mjs",
+      "caughtBy": "unit：runTargeted 函数体不得含 process.exit 的源码守卫"
+    },
+    {
+      "id": "selector-skips-welcome-scripts",
+      "class": "D",
+      "defect": "SKIP_PREFIXES 整目录跳过 welcome/ 与 scripts/——改 welcome.js 不跑含 TDZ 守卫的完整性套件、改门禁工具零测试（复审 P2-4）",
+      "file": "scripts/test-changed.mjs",
+      "find": "  'package-lock.json',\n  'eslint.config.js',",
+      "replace": "  'package-lock.json',\n  'scripts/',\n  'welcome/',\n  'eslint.config.js',",
+      "check": "npx vitest run tests/unit/test-gate-tools.mjs",
+      "caughtBy": "unit：isSkipped 真值表（welcome/welcome.js 与 scripts/*.mjs 不得跳过）"
+    },
+    {
+      "id": "build-module-js-double-exec",
+      "class": "F",
+      "defect": "页面 type=module 的 .js 脚本既并入 classic bundle 又保留独立 module tag——双重执行（options 的 fm-keys.js，复审 P2-3）",
+      "file": "scripts/build.mjs",
+      "find": "if (isStandaloneModule(srcM[1])) moduleTags.push(",
+      "replace": "if (true) moduleTags.push(",
+      "check": "node scripts/build.mjs",
+      "caughtBy": "构建：verifyDist 的 module 标签断言（dist 页面只允许 .mjs 独立 tag）"
+    },
+    {
+      "id": "visual-smoke-always-pass",
+      "class": "C",
+      "defect": "启动冒烟判定恒通过——页面启动期崩溃不再使 visual 步骤变红（门禁空转，复审 P2-4）",
+      "file": "tests/helpers/boot-smoke.mjs",
+      "find": "return { ok: list.length === 0 && ready, detail };",
+      "replace": "return { ok: true, detail };",
+      "check": "npx vitest run tests/unit/test-gate-tools.mjs",
+      "caughtBy": "unit：bootSmokeVerdict 真值表（异常/未就绪 → ok=false）"
+    },
+    {
+      "id": "image-fetch-reads-whole-body",
+      "class": "B",
+      "defect": "图片代取先 arrayBuffer() 整体读入再比上限——对端给 500MB 响应则 SW 先吃满内存再拒绝（复审 P3-1）",
+      "file": "background/handlers/image-fetch.js",
+      "find": "const bytes = await readBodyWithLimit(resp, maxBytes);",
+      "replace": "const bytes = new Uint8Array(await resp.arrayBuffer());",
+      "check": "npx vitest run tests/unit/test-image-fetch.mjs",
+      "caughtBy": "unit：Content-Length 预检（声明超限时 arrayBuffer 不得被调用）+ 流式超限 cancel 用例"
+    },
+    {
+      "id": "image-fetch-maxkb-unbounded",
+      "class": "B",
+      "defect": "handler 层 maxKb 无上界（仅契约层有 1-30720）——内部直调/绕过契约可传任意上限（复审 P3-1）",
+      "file": "background/handlers/image-fetch.js",
+      "find": "Math.min(MAX_IMAGE_KB_HARD_CAP, Math.max(1, Math.floor(pick)))",
+      "replace": "Math.floor(pick)",
+      "check": "npx vitest run tests/unit/test-image-fetch.mjs",
+      "caughtBy": "unit：resolveMaxImageKb 真值表（硬顶 30720 / 下限 1）"
+    },
+    {
+      "id": "redirect-hops-reuse-credentials",
+      "class": "B",
+      "defect": "fetchWithTimeout 手动逐跳跟随重定向时原样复用调用方 headers——LLM/ITAD 密钥随跨源 302 发往第三方域（复审 P3-2）",
+      "file": "background/core/utils.js",
+      "find": "hopHeaders = headersForRedirect(hopHeaders, resp.url || String(url), next);",
+      "replace": "hopHeaders = options.headers;",
+      "check": "npx vitest run tests/unit/test-outbound.mjs",
+      "caughtBy": "unit：节 6 跨源 302 第二跳请求头不得含 Authorization / *-API-Key（同源须保留）"
+    },
+    {
+      "id": "settings-array-object-shape",
+      "class": "B",
+      "defect": "deepMergeSettings 仅比 typeof——数组与普通对象同为 object，存储里的 {} 顶掉默认 []，消费方数组方法直接抛错（复审 P3-7）",
+      "file": "background/core/settings.js",
+      "find": "Array.isArray(v) === Array.isArray(bk)",
+      "replace": "true",
+      "check": "npx vitest run tests/unit/test-storage.mjs",
+      "caughtBy": "unit：deepMergeSettings 形态判等（{} 不顶 []，[] 不顶 {}）"
+    },
+    {
+      "id": "settings-cache-object-leaks",
+      "class": "B",
+      "defect": "getSettings 直接交出缓存对象本身——调用方就地改字段（改了没保存）驻留缓存到过期，读到与持久化不一致的幽灵设置（复审 P3-4）",
+      "file": "background/core/settings.js",
+      "find": "return /** @type {import('./types.js').AppSettings} */ (structuredClone(settingsCache));",
+      "replace": "return /** @type {import('./types.js').AppSettings} */ (settingsCache);",
+      "check": "npx vitest run tests/unit/test-storage.mjs",
+      "caughtBy": "unit：getSettings 返回副本（就地改 enabled 后再读仍为持久化值）"
+    },
+    {
+      "id": "settings-save-unknown-keys",
+      "class": "B",
+      "defect": "SAVE_SETTINGS 只校验'是纯对象'就整包落盘——任意顶层键可写入设置存储并随备份导出（复审 P3-5）",
+      "file": "background/core/settings.js",
+      "find": "const picked = pickKnownSettingsKeys(settings);",
+      "replace": "const picked = settings;",
+      "check": "npx vitest run tests/unit/test-storage.mjs",
+      "caughtBy": "unit：saveSettings 表外顶层键不落盘（__evilKey 不得出现在持久化数据）"
+    },
+    {
+      "id": "settings-read-unknown-keys",
+      "class": "B",
+      "defect": "getSettings 读路径无顶层键白名单——存量表外脏键透出给全部消费方（复审 P3-5）",
+      "file": "background/core/settings.js",
+      "find": "deepMergeSettings(DEFAULT_SETTINGS, pickKnownSettingsKeys(stored || {}))",
+      "replace": "deepMergeSettings(DEFAULT_SETTINGS, stored || {})",
+      "check": "npx vitest run tests/unit/test-storage.mjs",
+      "caughtBy": "unit：getSettings 不透出存量表外键（__rogueKey）"
+    },
+    {
+      "id": "llm-probe-skips-admission",
+      "class": "B",
+      "defect": "LLM 请求基座跳过远程端点准入断言——http/私有地址端点同样收到 Bearer 密钥（复审 P3-3）",
+      "file": "background/core/llm-client.js",
+      "find": "if (!isLocal) assertRemoteLlmEndpoint(cfg.endpoint);",
+      "replace": "/* mutated */",
+      "check": "npx vitest run tests/unit/test-outbound.mjs",
+      "caughtBy": "unit：节 5/7 远程端点 http 或私有地址必须被拒且不发请求"
+    },
+    {
+      "id": "llm-probe-contract-loose",
+      "class": "B",
+      "defect": "TEST_LLM_CONNECTION 契约只要求 provider 是字符串——白名单外的 provider 值进入探测分支（复审 P3-3）",
+      "file": "background/core/message-contract.js",
+      "find": "/^(local|openai|custom)$/.test(m.provider)",
+      "replace": "typeof m.provider === 'string'",
+      "check": "npx vitest run tests/unit/test-contract.mjs",
+      "caughtBy": "unit：TEST_LLM_CONNECTION provider 白名单用例"
+    },
+    {
+      "id": "page-llm-probe-bare-fetch",
+      "class": "B",
+      "defect": "设置页'测试 LLM 连接'退回页面裸 fetch——无超时且绕过远程端点准入（复审 P3-3 的页面侧回退面）",
+      "file": "options/panels/settings-bind.js",
+      "find": "async function probeEndpoint(cfg) {",
+      "replace": "async function probeEndpoint(cfg) {\n    return fetch(cfg.endpoint);",
+      "check": "npx vitest run tests/integration/test-integrity.mjs",
+      "caughtBy": "integration：扩展页面层零裸 fetch 守卫（出站一律经后台 action）"
+    },
+    {
+      "id": "cost-anomaly-cross-mode-median",
+      "class": "D",
+      "defect": "开销异常告警把 fast 与 full 两种门禁模式的历史混比——缺陷回放在两种模式下口径不同，每次全量门必误报「近 10× 中位数」（告警疲劳）",
+      "file": "scripts/test-cost-history.mjs",
+      "find": "const history = readCostHistory(filePath).filter((e) => e.mode === mode);",
+      "replace": "const history = readCostHistory(filePath);",
+      "check": "npx vitest run tests/unit/test-cost-history.mjs",
+      "caughtBy": "unit：reportCostAnomalies 同模式比较用例（全量门回放不得与 fast 历史混比；同模式内真异常仍告警）"
     }
   ]
 }

@@ -87,297 +87,292 @@ simTest('1. 顶层加载与预热', async () => {
   }, '节1: bootPromise 完成（模块+预热就绪，推送可路由）');
 });
 
-// v14.24.1 绷带（节 2/2b {retry:2}）——推送竞态保险，撤除条件 = 根因闭环。
-// 2026-11-21 曾短暂撤除后当日即复现 1 次（隔离 6 连跑中 run5：节 2/2b 180s
-// 全测试超时 + 节 12 错误徽章 90s 超时，签名 = 多个有界等待依次失败；探针
-// 带全量状态追踪 20 连绿未捕获 → 根因仍未明）。按"根因未明不撤保险"恢复。
-// 已排除项：推送先于 job 开放（v14.24.1 工作徽章信号守卫）、迁移引入的
-// showStatus 异常（签名不符）、环境负载（隔离单文件仍复现）。
-// 待办线索：run5 全日志 /tmp/simhunt/run-5.log；复现率 ~1/15 隔离运行。
-simTest(
-  '2. 列表页两波好评率流程',
-  async () => {
-    const msgListener = getMsgListener();
-    // 构建列表页 DOM：3 个游戏项 / build a 3-item list page
-    itemA = makeItem('游戏A', 1);
-    itemB = makeItem('游戏B', 2);
-    itemC = makeItem('游戏C', 3);
-    allItems = [itemA, itemB, itemC];
-    setQueryStubs(
-      (sel) => {
-        if (sel === 'li.game-item') return allItems.map((x) => x.li);
-        return [];
-      },
-      () => null
-    );
+// v14.43.1：节 2/2b/12 的 {retry:2} 绷带已撤除（撤除条件"根因闭环"达成）。
+// 根因（实证，见 sim-harness.mjs loadModules 注释）：harness 并发装载兄弟模块
+// 时共同依赖被同一 URL 求值两次，模块图分裂为两份 _state——推送落到测试
+// 读不到的那一份，表现为"推送竞态"（~50% 隔离复现，与负载无关）。
+// 改顺序装载后 sim-badges/sim-list 隔离各 20 连绿（撤除绷带后复测同样全绿）。
+// 纪律：信号等待再次间歇超时 → 先查模块实例数，不加 retry/超时。
+// The {retry:2} bandages on sections 2/2b/12 are removed: root cause closed in
+// sim-harness loadModules (concurrent first-load double-instantiated a shared
+// dependency and split the module graph). Do not re-add retries for signal
+// timeouts — count module instances first.
+simTest('2. 列表页两波好评率流程', async () => {
+  const msgListener = getMsgListener();
+  // 构建列表页 DOM：3 个游戏项 / build a 3-item list page
+  itemA = makeItem('游戏A', 1);
+  itemB = makeItem('游戏B', 2);
+  itemC = makeItem('游戏C', 3);
+  allItems = [itemA, itemB, itemC];
+  setQueryStubs(
+    (sel) => {
+      if (sel === 'li.game-item') return allItems.map((x) => x.li);
+      return [];
+    },
+    () => null
+  );
 
-    // 第一波：游戏A 缓存命中，B/C 未命中（后台分批拉取中）
-    presets['GET_STEAM_RATINGS'] = (msg) => {
-      if (msg.cacheOnly) return { ratings: {}, pending: 0 }; // 兜底重查：无新命中
-      return { ratings: { 游戏A: { appId: '111', positiveRate: 95, ratingDesc: '特别好评' } }, pending: 2 };
-    };
+  // 第一波：游戏A 缓存命中，B/C 未命中（后台分批拉取中）
+  presets['GET_STEAM_RATINGS'] = (msg) => {
+    if (msg.cacheOnly) return { ratings: {}, pending: 0 }; // 兜底重查：无新命中
+    return { ratings: { 游戏A: { appId: '111', positiveRate: 95, ratingDesc: '特别好评' } }, pending: 2 };
+  };
 
-    // 推荐计算：游戏A 高分、游戏B/C 中低分（含 breakdown 供悬停展示）。
-    // v4.1.0：后台回包携带 name（按名回填，替代 index 对齐）
-    presets['GET_RECOMMENDATIONS'] = (msg) => ({
-      results: (msg.games || []).map((g) => ({
-        name: g.name,
-        recommendation:
-          g.name === '游戏A'
-            ? { score: 0.85, breakdown: { clickScore: 0.9, downloadScore: 0.8, keywordMatch: 0.7, steamRating: 0.9 } }
-            : { score: 0.4, breakdown: { clickScore: 0.5, downloadScore: 0.3, keywordMatch: 0.4, steamRating: 0.4 } }
-      }))
-    });
+  // 推荐计算：游戏A 高分、游戏B/C 中低分（含 breakdown 供悬停展示）。
+  // v4.1.0：后台回包携带 name（按名回填，替代 index 对齐）
+  presets['GET_RECOMMENDATIONS'] = (msg) => ({
+    results: (msg.games || []).map((g) => ({
+      name: g.name,
+      recommendation:
+        g.name === '游戏A'
+          ? { score: 0.85, breakdown: { clickScore: 0.9, downloadScore: 0.8, keywordMatch: 0.7, steamRating: 0.9 } }
+          : { score: 0.4, breakdown: { clickScore: 0.5, downloadScore: 0.3, keywordMatch: 0.4, steamRating: 0.4 } }
+    }))
+  });
 
-    // 触发 DOMContentLoaded → init（warmup 已 resolve）
-    fireDomReady();
-    await waitForSignal(() => badgeKids(itemA.a).length > 0, '节2: 游戏A 好评率徽章（缓存命中首波）');
-    // v14 B6：此处**不可**等批次空闲——本节设计就是 pending:2 等推送（job 保持
-    // 开放），waitForBatchIdle 只会空烧 30s 超时并在负载下与 45s 强制收尾竞态
-    //（推送被 finishRatings 后的守卫丢弃 = 节 2/2b 偶发失败的根源）
+  // 触发 DOMContentLoaded → init（warmup 已 resolve）
+  fireDomReady();
+  await waitForSignal(() => badgeKids(itemA.a).length > 0, '节2: 游戏A 好评率徽章（缓存命中首波）');
+  // v14 B6：此处**不可**等批次空闲——本节设计就是 pending:2 等推送（job 保持
+  // 开放），waitForBatchIdle 只会空烧 30s 超时并在负载下与 45s 强制收尾竞态
+  //（推送被 finishRatings 后的守卫丢弃 = 节 2/2b 偶发失败的根源）
 
-    expect(badgeKids(itemA.a).some((c) => c.className.includes('gr-rating-badge'))).toEqual(true);
-    expect(
-      badgeKids(itemB.a).some((c) => c.className.includes('gr-rating-badge')) ||
-        badgeKids(itemC.a).some((c) => c.className.includes('gr-rating-badge'))
-    ).toEqual(false);
+  expect(badgeKids(itemA.a).some((c) => c.className.includes('gr-rating-badge'))).toEqual(true);
+  expect(
+    badgeKids(itemB.a).some((c) => c.className.includes('gr-rating-badge')) ||
+      badgeKids(itemC.a).some((c) => c.className.includes('gr-rating-badge'))
+  ).toEqual(false);
 
-    // 推荐值徽章（GET_RECOMMENDATIONS 响应后插入，好评率徽章之后）——轮询等待
-    await waitForSignal(() => badgeKids(itemA.a).length >= 4, '节2: 游戏A 徽章组齐（推送更新后）');
-    // v3.3.6 三段式徽章：近30天 → 全部 → 最近更新（游戏A 无 recent/lastUpdate 数据）
-    // v10.4.3：a-b 徽章（0-0 灰）对所有已解析 appId 的游戏渲染 → 4+1
-    expect(badgeKids(itemA.a).length).toEqual(5);
-    expect(
-      badgeKids(itemA.a)[0].className.includes('gr-badge-recent') && badgeKids(itemA.a)[0].textContent === '—'
-    ).toEqual(true);
-    expect(
-      badgeKids(itemA.a)[1].className.includes('gr-rating-badge') && badgeKids(itemA.a)[1].textContent === '✓ 95%'
-    ).toEqual(true);
-    expect(
-      badgeKids(itemA.a)[2].className.includes('gr-badge-update') && badgeKids(itemA.a)[2].textContent === '—'
-    ).toEqual(true);
-    // v10.4.3：a-b 徽章（0-0 灰）插在更新徽章与推荐徽章之间
-    expect(badgeKids(itemA.a)[3].className.includes('gr-badge-appstat')).toEqual(true);
-    expect(badgeKids(itemA.a)[3].textContent).toEqual('0-0');
-    expect(badgeKids(itemA.a)[4].className.includes('gr-rec-badge')).toEqual(true);
-    // 真实 DOM textContent 聚合子元素（✕ 不感兴趣按钮在徽章内）——startsWith 保推荐值语义
-    expect(badgeKids(itemA.a)[4].textContent.startsWith('🎯 85%')).toEqual(true);
-    expect(
-      badgeKids(itemA.a)[4].title.includes('点击率') &&
-        badgeKids(itemA.a)[4].title.includes('下载率') &&
-        badgeKids(itemA.a)[4].title.includes('Steam')
-    ).toEqual(true);
+  // 推荐值徽章（GET_RECOMMENDATIONS 响应后插入，好评率徽章之后）——轮询等待
+  await waitForSignal(() => badgeKids(itemA.a).length >= 4, '节2: 游戏A 徽章组齐（推送更新后）');
+  // v3.3.6 三段式徽章：近30天 → 全部 → 最近更新（游戏A 无 recent/lastUpdate 数据）
+  // v10.4.3：a-b 徽章（0-0 灰）对所有已解析 appId 的游戏渲染 → 4+1
+  expect(badgeKids(itemA.a).length).toEqual(5);
+  expect(
+    badgeKids(itemA.a)[0].className.includes('gr-badge-recent') && badgeKids(itemA.a)[0].textContent === '—'
+  ).toEqual(true);
+  expect(
+    badgeKids(itemA.a)[1].className.includes('gr-rating-badge') && badgeKids(itemA.a)[1].textContent === '✓ 95%'
+  ).toEqual(true);
+  expect(
+    badgeKids(itemA.a)[2].className.includes('gr-badge-update') && badgeKids(itemA.a)[2].textContent === '—'
+  ).toEqual(true);
+  // v10.4.3：a-b 徽章（0-0 灰）插在更新徽章与推荐徽章之间
+  expect(badgeKids(itemA.a)[3].className.includes('gr-badge-appstat')).toEqual(true);
+  expect(badgeKids(itemA.a)[3].textContent).toEqual('0-0');
+  expect(badgeKids(itemA.a)[4].className.includes('gr-rec-badge')).toEqual(true);
+  // 真实 DOM textContent 聚合子元素（✕ 不感兴趣按钮在徽章内）——startsWith 保推荐值语义
+  expect(badgeKids(itemA.a)[4].textContent.startsWith('🎯 85%')).toEqual(true);
+  expect(
+    badgeKids(itemA.a)[4].title.includes('点击率') &&
+      badgeKids(itemA.a)[4].title.includes('下载率') &&
+      badgeKids(itemA.a)[4].title.includes('Steam')
+  ).toEqual(true);
 
-    // 后台推送第 1 波增量：游戏B 拉取完成（含近30天/最近更新数据） / background push wave 1
-    // v14.5.0 B8：跨文件连跑下推送偶发被竞态吞掉（boot 就绪后仍会）——推送+
-    // 等待打包为两段重试；重发同一载荷语义不变，仅容忍竞态（持续回归仍会失败）
-    const pushWave1 = () =>
-      msgListener(
-        {
-          action: 'STEAM_RATINGS_UPDATE',
-          ratings: {
-            游戏B: {
-              appId: '222',
-              positiveRate: 60,
-              ratingDesc: '多半好评',
-              totalReviews: 500,
-              recentPositiveRate: 55,
-              recentTotalReviews: 120,
-              lastUpdate: '2026-08-01',
-              releaseDate: '2025-03-30'
-            }
-          }
-        },
-        {},
-        () => {}
-      );
-    let wave1Done = false;
-    // v14.24.1（推送前置等待·job 开放）：B8 教训——推送必须命中**开放 job**，早到
-    // 推送被守卫静默丢弃；v14.23.0 storage.local 真实化后 wave-2 响应→job 开放
-    // 多了真实异步 hop，推送可先于 job 开放落地（单文件也 50% 翻转实证，与跨
-    // 文件连跑无关）。游戏B 工作徽章（⏳ 等待检索）= job 开放的可见信号——
-    // 推送前置等待，与节 1 等 bootPromise 同纪律（v14.5.0 B8 同源修正）。
-    await waitForSignal(
-      () => badgeKids(itemB.a).some((c) => c.className.includes('gr-working-badge')),
-      '节2: 游戏B 工作徽章（job 开放，推送可路由）'
-    );
-    for (let attempt = 0; attempt < 2 && !wave1Done; attempt++) {
-      try {
-        await pushWave1();
-        await waitForSignal(
-          () => badgeKids(itemB.a).some((c) => c.className.includes('gr-rating-badge')),
-          '节2: 游戏B 好评率徽章（STEAM_RATINGS_UPDATE 推送后）'
-        );
-        wave1Done = true;
-      } catch (e) {
-        if (attempt === 1) throw e; // 重发仍失败 → 真回归
-      }
-    }
-
-    expect(badgeKids(itemB.a).some((c) => c.className.includes('gr-rating-badge'))).toEqual(true);
-    expect(badgeKids(itemC.a).some((c) => c.className.includes('gr-rating-badge'))).toEqual(false);
-    // v3.3.6：游戏B 三段徽章（近30天 55% / 全部 60% / 更新 08-01）+
-    // v10.5.3 段0 综合评分（⭐ 5.8 = 修正口碑 58.5 ÷ 10；旧缓存无
-    // positiveReviews 字段 → 按整数好评率回退 positive = 60% × 500 = 300）
-    expect(
-      badgeKids(itemB.a)[0].className.includes('gr-score-badge') && badgeKids(itemB.a)[0].textContent === '⭐ 5.8'
-    ).toEqual(true);
-    expect(
-      badgeKids(itemB.a)[0].title.includes('综合评分 5.8/10') && badgeKids(itemB.a)[0].title.includes('修正口碑 58.5%')
-    ).toEqual(true);
-    expect(
-      badgeKids(itemB.a)[1].className.includes('gr-badge-recent') && badgeKids(itemB.a)[1].textContent === '55%'
-    ).toEqual(true);
-    expect(badgeKids(itemB.a)[1].title.includes('55%') && badgeKids(itemB.a)[1].title.includes('120')).toEqual(true);
-    expect(
-      badgeKids(itemB.a)[2].className.includes('gr-rating-badge') && badgeKids(itemB.a)[2].textContent === '▲ 60%'
-    ).toEqual(true);
-    expect(
-      badgeKids(itemB.a)[3].className.includes('gr-badge-update') && badgeKids(itemB.a)[3].textContent === '🛠 08-01'
-    ).toEqual(true);
-    expect(
-      badgeKids(itemB.a)[3].title.includes('2026-08-01') && badgeKids(itemB.a)[3].title.includes('2025-03-30')
-    ).toEqual(true);
-
-    // 后台推送第 2 波增量：游戏C 为合集（bundle，无法解析本体）→ type 徽章 + done 收尾
-    await msgListener(
+  // 后台推送第 1 波增量：游戏B 拉取完成（含近30天/最近更新数据） / background push wave 1
+  // v14.5.0 B8：跨文件连跑下推送偶发被竞态吞掉（boot 就绪后仍会）——推送+
+  // 等待打包为两段重试；重发同一载荷语义不变，仅容忍竞态（持续回归仍会失败）
+  const pushWave1 = () =>
+    msgListener(
       {
         action: 'STEAM_RATINGS_UPDATE',
-        ratings: { 游戏C: { positiveRate: null, appId: '333', name: '游戏C', type: 'bundle' } },
-        done: true
+        ratings: {
+          游戏B: {
+            appId: '222',
+            positiveRate: 60,
+            ratingDesc: '多半好评',
+            totalReviews: 500,
+            recentPositiveRate: 55,
+            recentTotalReviews: 120,
+            lastUpdate: '2026-08-01',
+            releaseDate: '2025-03-30'
+          }
+        }
       },
       {},
       () => {}
     );
-
-    expect(badgeKids(itemC.a).some((c) => c.className.includes('gr-badge-type'))).toEqual(true);
-    expect(badgeKids(itemC.a)[0].className ? badgeKids(itemC.a)[0].className.includes('gr-badge-type') : false).toEqual(
-      true
-    );
-    expect(badgeKids(itemC.a).find((c) => c.className.includes('gr-badge-type')).textContent).toEqual('bundle');
-    // v14.5.0 B9：状态渲染合并（100ms 窗口）——收尾文案改轮询等待
-    await waitForSignal(() => {
-      const barEl = documentMock.body.children.find((c) => c.id === 'gr-status-bar');
-      return !!barEl && barEl.innerHTML.includes('Steam 好评率获取完成');
-    }, '节2: 状态浮窗收尾渲染（合并窗口）');
-    const batchMsg = sentMessages.find((m) => m.action === 'RECORD_DOWNLOAD_URLS_BATCH');
-    expect(batchMsg ? batchMsg.data.entries.length : 0).toEqual(2);
-  },
-  { retry: 2 } // v14.24.1 绷带（根因未明不撤——2026-11-21 复现定性见文件头注）
-);
-
-simTest(
-  '2b. 批次调度（首屏 60 + 滚动衔接）',
-  async () => {
-    const GR = getGR();
-    const msgListener = getMsgListener();
-    // 100 个游戏项：首批只应请求 60 个，缓存全命中（pending=0）时自动衔接第二批 40 个
-    const manyItems = [];
-    for (let i = 1; i <= 100; i++) {
-      const { li, a } = makeItem(`游戏${i}`, i);
-      manyItems.push({
-        element: li,
-        link: a,
-        name: `游戏${i}`,
-        url: `https://www.xianyudanji.gg/${i}.html`,
-        titleEl: a
-      });
+  let wave1Done = false;
+  // v14.24.1（推送前置等待·job 开放）：B8 教训——推送必须命中**开放 job**，早到
+  // 推送被守卫静默丢弃；v14.23.0 storage.local 真实化后 wave-2 响应→job 开放
+  // 多了真实异步 hop，推送可先于 job 开放落地（单文件也 50% 翻转实证，与跨
+  // 文件连跑无关）。游戏B 工作徽章（⏳ 等待检索）= job 开放的可见信号——
+  // 推送前置等待，与节 1 等 bootPromise 同纪律（v14.5.0 B8 同源修正）。
+  await waitForSignal(
+    () => badgeKids(itemB.a).some((c) => c.className.includes('gr-working-badge')),
+    '节2: 游戏B 工作徽章（job 开放，推送可路由）'
+  );
+  for (let attempt = 0; attempt < 2 && !wave1Done; attempt++) {
+    try {
+      await pushWave1();
+      await waitForSignal(
+        () => badgeKids(itemB.a).some((c) => c.className.includes('gr-rating-badge')),
+        '节2: 游戏B 好评率徽章（STEAM_RATINGS_UPDATE 推送后）'
+      );
+      wave1Done = true;
+    } catch (e) {
+      if (attempt === 1) throw e; // 重发仍失败 → 真回归
     }
-    const batchPreset = presets['GET_STEAM_RATINGS'];
-    const batchRequests = [];
-    presets['GET_STEAM_RATINGS'] = (msg) => {
-      batchRequests.push((msg.names || []).slice());
-      const ratings = {};
-      (msg.names || []).forEach((n) => {
-        ratings[n] = { appId: '999', positiveRate: 90 };
-      });
-      // v10.1.0：前两条带 a-b 统计——首条有下载（a=3 绿色徽章）/ 次条只看不下
-      // （a=0 且 b=7 → 橙色徽章 + 标题绿色 gr-title-green）
-      if (msg.names && msg.names[0]) {
-        ratings[msg.names[0]] = {
-          appId: '999',
-          positiveRate: 98,
-          recentPositiveRate: 98,
-          appDownloads: 3,
-          appDetailViews: 5
-        };
-      }
-      if (msg.names && msg.names[1]) {
-        ratings[msg.names[1]] = { appId: '999', positiveRate: 90, appDownloads: 0, appDetailViews: 7 };
-      }
-      return { ratings, pending: 0 }; // 全部缓存命中 → 无推送，自动衔接下一批
-    };
-    GR.listBatch.requestSteamRatings(manyItems, DEFAULT_SETTINGS);
-    // v13 B2：批次空闲信号（队列排空+推送应用完后再断言计数）
-    if (GR.listBatch.waitForBatchIdle) await GR.listBatch.waitForBatchIdle();
-    // v10.3.0 诊断：超时转储批次状态（定位间歇性不衔接）
-    await waitForSignal(() => batchRequests.length >= 2, '节2b: 第二批自动衔接（60→40）');
-    // 首批 60 + 全命中自动衔接第二批 40
-    expect(batchRequests[0] ? batchRequests[0].length : 0).toEqual(60);
-    expect(batchRequests[1] ? batchRequests[1].length : 0).toEqual(40);
-    expect(
-      (() => {
-        if (batchRequests.length < 2) return false;
-        const all = [...batchRequests[0], ...batchRequests[1]];
-        return new Set(all).size === all.length && all.length === 100;
-      })()
-    ).toEqual(true);
-    // v14.5.0 B9：状态渲染合并（100ms 窗口）——收尾文案改轮询等待
-    await waitForSignal(() => {
-      const doneBar = documentMock.body.children.find((c) => c.id === 'gr-status-bar');
-      return !!doneBar && doneBar.innerHTML.includes('Steam 好评率获取完成');
-    }, '节2b: 状态浮窗收尾渲染（合并窗口）');
+  }
 
-    // v10.1.0：a-b 徽章渲染（下载 a-详情页打开 b）+ 只看不下绿标题
-    const statBadge0 = badgeKids(manyItems[0].link).find((c) => (c.className || '').includes('gr-badge-appstat'));
-    expect(statBadge0 && statBadge0._html).toEqual('3-5');
-    const statBadge1 = badgeKids(manyItems[1].link).find((c) => (c.className || '').includes('gr-badge-appstat'));
-    expect(statBadge1 && statBadge1._html).toEqual('0-7');
-    // v10.4.1：位置断言——a-b 徽章在好评率徽章组之后（不在最左）
-    const kidIdx = (el, cls) => badgeKids(el).findIndex((c) => (c.className || '').includes(cls));
-    expect(kidIdx(manyItems[0].link, 'gr-badge-appstat')).toBeGreaterThan(kidIdx(manyItems[0].link, 'gr-badge-recent'));
-    expect(kidIdx(manyItems[1].link, 'gr-badge-appstat')).toBeGreaterThan(kidIdx(manyItems[1].link, 'gr-badge-recent'));
-    // a=0 且 b>0 → 标题绿色；a>0 → 标题不变绿
-    expect(manyItems[1].titleEl.classList.contains('gr-title-green')).toEqual(true);
-    expect(manyItems[0].titleEl.classList.contains('gr-title-green')).toEqual(false);
+  expect(badgeKids(itemB.a).some((c) => c.className.includes('gr-rating-badge'))).toEqual(true);
+  expect(badgeKids(itemC.a).some((c) => c.className.includes('gr-rating-badge'))).toEqual(false);
+  // v3.3.6：游戏B 三段徽章（近30天 55% / 全部 60% / 更新 08-01）+
+  // v10.5.3 段0 综合评分（⭐ 5.8 = 修正口碑 58.5 ÷ 10；旧缓存无
+  // positiveReviews 字段 → 按整数好评率回退 positive = 60% × 500 = 300）
+  expect(
+    badgeKids(itemB.a)[0].className.includes('gr-score-badge') && badgeKids(itemB.a)[0].textContent === '⭐ 5.8'
+  ).toEqual(true);
+  expect(
+    badgeKids(itemB.a)[0].title.includes('综合评分 5.8/10') && badgeKids(itemB.a)[0].title.includes('修正口碑 58.5%')
+  ).toEqual(true);
+  expect(
+    badgeKids(itemB.a)[1].className.includes('gr-badge-recent') && badgeKids(itemB.a)[1].textContent === '55%'
+  ).toEqual(true);
+  expect(badgeKids(itemB.a)[1].title.includes('55%') && badgeKids(itemB.a)[1].title.includes('120')).toEqual(true);
+  expect(
+    badgeKids(itemB.a)[2].className.includes('gr-rating-badge') && badgeKids(itemB.a)[2].textContent === '▲ 60%'
+  ).toEqual(true);
+  expect(
+    badgeKids(itemB.a)[3].className.includes('gr-badge-update') && badgeKids(itemB.a)[3].textContent === '🛠 08-01'
+  ).toEqual(true);
+  expect(
+    badgeKids(itemB.a)[3].title.includes('2026-08-01') && badgeKids(itemB.a)[3].title.includes('2025-03-30')
+  ).toEqual(true);
 
-    // done 衔接场景：首批部分未命中（pending>0）→ 等后台 done → 衔接第二批
-    const batchRequests2 = [];
-    presets['GET_STEAM_RATINGS'] = (msg) => {
-      batchRequests2.push((msg.names || []).slice());
-      const ratings = {};
-      (msg.names || []).slice(0, 10).forEach((n) => {
-        ratings[n] = { appId: '888', positiveRate: 80 };
-      });
-      return { ratings, pending: msg.names.length - 10 };
-    };
-    GR.listBatch.requestSteamRatings(manyItems, DEFAULT_SETTINGS);
-    await waitForSignal(() => batchRequests2.length >= 1, '节2b: 首批请求（缓存全命中）');
-    expect(batchRequests2.length).toEqual(1);
-    // 后台完成 → 推送 done → 应自动发起第二批
-    // v14.24.1：固定 setTimeout(0)（v14.5.0 B8 两段重试的前置）改 job 开放信号——
-    // storage.local 真实化后首批响应→job 开放超过一个宏任务，done 推送早到被
-    // 丢弃（同节 2 根因）。首批 10 项已出评分、pending 项出工作徽章 = job 开放。
-    await waitForSignal(
-      () => badgeKids(manyItems[10].link).some((c) => (c.className || '').includes('gr-working-badge')),
-      '节2b: pending 项工作徽章（job 开放，done 可路由）'
-    );
-    // v14.5.0 B8：done 推送与节 2 同源竞态——两段重试（重发同一 done 语义不变；
-    // done 幂等：batchState.pendingDone 重复置位无副作用）
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        await msgListener({ action: 'STEAM_RATINGS_UPDATE', ratings: null, done: true }, {}, () => {});
-        await waitForSignal(() => batchRequests2.length >= 2, '节2b: done 推送后第二批');
-        break;
-      } catch (e) {
-        if (attempt === 1) throw e; // 重发仍失败 → 真回归
-      }
+  // 后台推送第 2 波增量：游戏C 为合集（bundle，无法解析本体）→ type 徽章 + done 收尾
+  await msgListener(
+    {
+      action: 'STEAM_RATINGS_UPDATE',
+      ratings: { 游戏C: { positiveRate: null, appId: '333', name: '游戏C', type: 'bundle' } },
+      done: true
+    },
+    {},
+    () => {}
+  );
+
+  expect(badgeKids(itemC.a).some((c) => c.className.includes('gr-badge-type'))).toEqual(true);
+  expect(badgeKids(itemC.a)[0].className ? badgeKids(itemC.a)[0].className.includes('gr-badge-type') : false).toEqual(
+    true
+  );
+  expect(badgeKids(itemC.a).find((c) => c.className.includes('gr-badge-type')).textContent).toEqual('bundle');
+  // v14.5.0 B9：状态渲染合并（100ms 窗口）——收尾文案改轮询等待
+  await waitForSignal(() => {
+    const barEl = documentMock.body.children.find((c) => c.id === 'gr-status-bar');
+    return !!barEl && barEl.innerHTML.includes('Steam 好评率获取完成');
+  }, '节2: 状态浮窗收尾渲染（合并窗口）');
+  const batchMsg = sentMessages.find((m) => m.action === 'RECORD_DOWNLOAD_URLS_BATCH');
+  expect(batchMsg ? batchMsg.data.entries.length : 0).toEqual(2);
+});
+
+simTest('2b. 批次调度（首屏 60 + 滚动衔接）', async () => {
+  const GR = getGR();
+  const msgListener = getMsgListener();
+  // 100 个游戏项：首批只应请求 60 个，缓存全命中（pending=0）时自动衔接第二批 40 个
+  const manyItems = [];
+  for (let i = 1; i <= 100; i++) {
+    const { li, a } = makeItem(`游戏${i}`, i);
+    manyItems.push({
+      element: li,
+      link: a,
+      name: `游戏${i}`,
+      url: `https://www.xianyudanji.gg/${i}.html`,
+      titleEl: a
+    });
+  }
+  const batchPreset = presets['GET_STEAM_RATINGS'];
+  const batchRequests = [];
+  presets['GET_STEAM_RATINGS'] = (msg) => {
+    batchRequests.push((msg.names || []).slice());
+    const ratings = {};
+    (msg.names || []).forEach((n) => {
+      ratings[n] = { appId: '999', positiveRate: 90 };
+    });
+    // v10.1.0：前两条带 a-b 统计——首条有下载（a=3 绿色徽章）/ 次条只看不下
+    // （a=0 且 b=7 → 橙色徽章 + 标题绿色 gr-title-green）
+    if (msg.names && msg.names[0]) {
+      ratings[msg.names[0]] = {
+        appId: '999',
+        positiveRate: 98,
+        recentPositiveRate: 98,
+        appDownloads: 3,
+        appDetailViews: 5
+      };
     }
-    expect(batchRequests2[1] ? batchRequests2[1].length : 0).toEqual(40);
-    presets['GET_STEAM_RATINGS'] = batchPreset;
-  },
-  { retry: 2 } // v14.24.1 绷带（同上）
-);
+    if (msg.names && msg.names[1]) {
+      ratings[msg.names[1]] = { appId: '999', positiveRate: 90, appDownloads: 0, appDetailViews: 7 };
+    }
+    return { ratings, pending: 0 }; // 全部缓存命中 → 无推送，自动衔接下一批
+  };
+  GR.listBatch.requestSteamRatings(manyItems, DEFAULT_SETTINGS);
+  // v13 B2：批次空闲信号（队列排空+推送应用完后再断言计数）
+  if (GR.listBatch.waitForBatchIdle) await GR.listBatch.waitForBatchIdle();
+  // v10.3.0 诊断：超时转储批次状态（定位间歇性不衔接）
+  await waitForSignal(() => batchRequests.length >= 2, '节2b: 第二批自动衔接（60→40）');
+  // 首批 60 + 全命中自动衔接第二批 40
+  expect(batchRequests[0] ? batchRequests[0].length : 0).toEqual(60);
+  expect(batchRequests[1] ? batchRequests[1].length : 0).toEqual(40);
+  expect(
+    (() => {
+      if (batchRequests.length < 2) return false;
+      const all = [...batchRequests[0], ...batchRequests[1]];
+      return new Set(all).size === all.length && all.length === 100;
+    })()
+  ).toEqual(true);
+  // v14.5.0 B9：状态渲染合并（100ms 窗口）——收尾文案改轮询等待
+  await waitForSignal(() => {
+    const doneBar = documentMock.body.children.find((c) => c.id === 'gr-status-bar');
+    return !!doneBar && doneBar.innerHTML.includes('Steam 好评率获取完成');
+  }, '节2b: 状态浮窗收尾渲染（合并窗口）');
+
+  // v10.1.0：a-b 徽章渲染（下载 a-详情页打开 b）+ 只看不下绿标题
+  const statBadge0 = badgeKids(manyItems[0].link).find((c) => (c.className || '').includes('gr-badge-appstat'));
+  expect(statBadge0 && statBadge0._html).toEqual('3-5');
+  const statBadge1 = badgeKids(manyItems[1].link).find((c) => (c.className || '').includes('gr-badge-appstat'));
+  expect(statBadge1 && statBadge1._html).toEqual('0-7');
+  // v10.4.1：位置断言——a-b 徽章在好评率徽章组之后（不在最左）
+  const kidIdx = (el, cls) => badgeKids(el).findIndex((c) => (c.className || '').includes(cls));
+  expect(kidIdx(manyItems[0].link, 'gr-badge-appstat')).toBeGreaterThan(kidIdx(manyItems[0].link, 'gr-badge-recent'));
+  expect(kidIdx(manyItems[1].link, 'gr-badge-appstat')).toBeGreaterThan(kidIdx(manyItems[1].link, 'gr-badge-recent'));
+  // a=0 且 b>0 → 标题绿色；a>0 → 标题不变绿
+  expect(manyItems[1].titleEl.classList.contains('gr-title-green')).toEqual(true);
+  expect(manyItems[0].titleEl.classList.contains('gr-title-green')).toEqual(false);
+
+  // done 衔接场景：首批部分未命中（pending>0）→ 等后台 done → 衔接第二批
+  const batchRequests2 = [];
+  presets['GET_STEAM_RATINGS'] = (msg) => {
+    batchRequests2.push((msg.names || []).slice());
+    const ratings = {};
+    (msg.names || []).slice(0, 10).forEach((n) => {
+      ratings[n] = { appId: '888', positiveRate: 80 };
+    });
+    return { ratings, pending: msg.names.length - 10 };
+  };
+  GR.listBatch.requestSteamRatings(manyItems, DEFAULT_SETTINGS);
+  await waitForSignal(() => batchRequests2.length >= 1, '节2b: 首批请求（缓存全命中）');
+  expect(batchRequests2.length).toEqual(1);
+  // 后台完成 → 推送 done → 应自动发起第二批
+  // v14.24.1：固定 setTimeout(0)（v14.5.0 B8 两段重试的前置）改 job 开放信号——
+  // storage.local 真实化后首批响应→job 开放超过一个宏任务，done 推送早到被
+  // 丢弃（同节 2 根因）。首批 10 项已出评分、pending 项出工作徽章 = job 开放。
+  await waitForSignal(
+    () => badgeKids(manyItems[10].link).some((c) => (c.className || '').includes('gr-working-badge')),
+    '节2b: pending 项工作徽章（job 开放，done 可路由）'
+  );
+  // v14.5.0 B8：done 推送与节 2 同源竞态——两段重试（重发同一 done 语义不变；
+  // done 幂等：batchState.pendingDone 重复置位无副作用）
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await msgListener({ action: 'STEAM_RATINGS_UPDATE', ratings: null, done: true }, {}, () => {});
+      await waitForSignal(() => batchRequests2.length >= 2, '节2b: done 推送后第二批');
+      break;
+    } catch (e) {
+      if (attempt === 1) throw e; // 重发仍失败 → 真回归
+    }
+  }
+  expect(batchRequests2[1] ? batchRequests2[1].length : 0).toEqual(40);
+  presets['GET_STEAM_RATINGS'] = batchPreset;
+});
 
 simTest('3. waitForListItems（AJAX 延迟渲染）', async () => {
   const GR = getGR();
@@ -593,39 +588,35 @@ simTest('11. 好评过滤三态与按好评率重排', async () => {
 // 收尾转"未返回·点击重查"错误徽章，后台晚到的评分到达时替换为好评率徽章，
 // 且不重开状态机/轮询（无工作徽章残留）。Late push after finish still paints
 // the real badge and must not revive the working-badge state machine.
-simTest(
-  '12. 收尾后迟到推送补真实徽章（P1-6 超时未返回项）',
-  async () => {
-    const GR = getGR();
-    const msgListener = getMsgListener();
-    const { li, a } = makeItem('迟到游戏', 901);
-    documentMock.body.appendChild(li); // 真实 isConnected（收尾转错误徽章要求元素在文档中）
-    const items = [{ element: li, link: a, name: '迟到游戏', url: 'https://www.xianyudanji.gg/901.html', titleEl: a }];
-    presets['GET_STEAM_RATINGS'] = () => ({ ratings: {}, pending: 1 });
-    GR.listBatch.requestSteamRatings(items, DEFAULT_SETTINGS);
-    await waitForSignal(
-      () => badgeKids(a).some((c) => (c.className || '').includes('gr-working-badge')),
-      '节12: 未返回项工作徽章（job 开放）'
-    );
-    GR.list._internal.finishRatings(); // 模拟批次超时硬截止
-    await waitForSignal(
-      () => badgeKids(a).some((c) => (c.className || '').includes('gr-error-badge')),
-      '节12: 收尾转"未返回·点击重查"错误徽章'
-    );
-    await msgListener(
-      { action: 'STEAM_RATINGS_UPDATE', ratings: { 迟到游戏: { appId: '901', positiveRate: 88 } }, done: true },
-      {},
-      () => {}
-    );
-    await waitForSignal(
-      () => badgeKids(a).some((c) => (c.className || '').includes('gr-rating-badge')),
-      '节12: 迟到推送补好评率徽章'
-    );
-    expect(badgeKids(a).some((c) => (c.className || '').includes('gr-error-badge'))).toEqual(false);
-    expect(badgeKids(a).some((c) => (c.className || '').includes('gr-working-badge'))).toEqual(false);
-  },
-  { retry: 2 } // v14.29.1 绷带（同节 2/2b——根因未明不撤）
-);
+simTest('12. 收尾后迟到推送补真实徽章（P1-6 超时未返回项）', async () => {
+  const GR = getGR();
+  const msgListener = getMsgListener();
+  const { li, a } = makeItem('迟到游戏', 901);
+  documentMock.body.appendChild(li); // 真实 isConnected（收尾转错误徽章要求元素在文档中）
+  const items = [{ element: li, link: a, name: '迟到游戏', url: 'https://www.xianyudanji.gg/901.html', titleEl: a }];
+  presets['GET_STEAM_RATINGS'] = () => ({ ratings: {}, pending: 1 });
+  GR.listBatch.requestSteamRatings(items, DEFAULT_SETTINGS);
+  await waitForSignal(
+    () => badgeKids(a).some((c) => (c.className || '').includes('gr-working-badge')),
+    '节12: 未返回项工作徽章（job 开放）'
+  );
+  GR.list._internal.finishRatings(); // 模拟批次超时硬截止
+  await waitForSignal(
+    () => badgeKids(a).some((c) => (c.className || '').includes('gr-error-badge')),
+    '节12: 收尾转"未返回·点击重查"错误徽章'
+  );
+  await msgListener(
+    { action: 'STEAM_RATINGS_UPDATE', ratings: { 迟到游戏: { appId: '901', positiveRate: 88 } }, done: true },
+    {},
+    () => {}
+  );
+  await waitForSignal(
+    () => badgeKids(a).some((c) => (c.className || '').includes('gr-rating-badge')),
+    '节12: 迟到推送补好评率徽章'
+  );
+  expect(badgeKids(a).some((c) => (c.className || '').includes('gr-error-badge'))).toEqual(false);
+  expect(badgeKids(a).some((c) => (c.className || '').includes('gr-working-badge'))).toEqual(false);
+});
 
 // v14.28.8：故障语义分离（B 类门禁）——断网/限流导致的检索失败必须渲染
 // 「网络异常·点击重查」，不得复用「未找到」的文案与类名。

@@ -1,0 +1,95 @@
+// ui-timeline-probe.mjs — options「测试连接」首点 ~5s 的页内时间线归因（点击事件 → "测试中..." → 结果，含长任务）
+// Usage: node ui-timeline-probe.mjs <repoRoot>
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const [repoRoot] = process.argv.slice(2);
+process.env.E2E_MOCK = '1';
+const require = createRequire(path.join(repoRoot, 'package.json'));
+const { chromium } = require('playwright-core');
+const helpers = await import(pathToFileURL(path.join(repoRoot, 'tests/e2e/helpers.mjs')).href);
+
+const extDir = path.join(repoRoot, 'dist');
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'gr-ui-timeline-'));
+const opts = helpers.launchOpts();
+opts.args = opts.args.map((a) => a.split(helpers.EXTENSION_DIR).join(extDir));
+const context = await chromium.launchPersistentContext(profile, { ...opts, headless: true });
+let sw = null;
+for (let i = 0; i < 60 && !sw; i++) {
+  sw = context.serviceWorkers().find((w) => /service-worker|background/.test(w.url())) || null;
+  if (!sw) await new Promise((r) => setTimeout(r, 250));
+}
+const extId = new URL(sw.url()).host;
+
+async function runOnce(n) {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extId}/options/options.html`);
+  await page.waitForSelector('#testLLM', { state: 'attached', timeout: 15000 });
+  await page.evaluate(() => {
+    window.__tl = { t0: performance.now(), ev: [], long: [] };
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) window.__tl.long.push({ start: Math.round(e.startTime - window.__tl.t0), dur: Math.round(e.duration) });
+      }).observe({ entryTypes: ['longtask'] });
+    } catch {}
+    document.addEventListener(
+      'click',
+      (e) => {
+        const t = /** @type {HTMLElement} */ (e.target);
+        window.__tl.ev.push({ at: Math.round(performance.now() - window.__tl.t0), what: 'click:' + (t.id || t.className || t.tagName) });
+      },
+      true
+    );
+    new MutationObserver((ms) => {
+      for (const m of ms) {
+        const el = /** @type {HTMLElement} */ (m.target);
+        window.__tl.ev.push({ at: Math.round(performance.now() - window.__tl.t0), what: `text:${el.id}="${String(el.textContent).slice(0, 40)}"` });
+      }
+    }).observe(document.getElementById('llmTestResult'), { childList: true, characterData: true, subtree: true });
+    const om = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = (msg) => {
+      const rec = { at: Math.round(performance.now() - window.__tl.t0), action: msg && msg.action, state: 'pending' };
+      window.__tl.ev.push({ at: rec.at, what: `send:${rec.action}` });
+      return om(msg).then(
+        (v) => (window.__tl.ev.push({ at: Math.round(performance.now() - window.__tl.t0), what: `recv:${rec.action}` }), v),
+        (e) => (window.__tl.ev.push({ at: Math.round(performance.now() - window.__tl.t0), what: `err:${rec.action}:${String(e).slice(0, 40)}` }), Promise.reject(e))
+      );
+    };
+  });
+  await page.click('.gr-nav-item[data-panel="recommend"]', { timeout: 10000 });
+  if (!(await page.isChecked('#useLLM'))) await page.evaluate(() => document.getElementById('useLLM').click());
+  await page.waitForTimeout(300);
+  await page.selectOption('#llmProvider', 'custom');
+  await page.fill('#llmEndpoint', 'http://example.com/v1/chat/completions');
+  await page.fill('#llmApiKey', 'k');
+  await page.fill('#llmModel', 'm');
+  await page.evaluate(() => document.getElementById('testLLM').scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(150);
+  await page.evaluate(() => window.__tl.ev.push({ at: Math.round(performance.now() - window.__tl.t0), what: '--- before click ---' }));
+  const t0 = Date.now();
+  await page.click('#testLLM', { timeout: 10000 });
+  const clickMs = Date.now() - t0;
+  let text = '';
+  for (let i = 0; i < 70; i++) {
+    await page.waitForTimeout(500);
+    text = await page.evaluate(() => document.getElementById('llmTestResult').textContent);
+    if (text && text !== '测试中...') break;
+  }
+  const total = Date.now() - t0;
+  const tl = await page.evaluate(() => window.__tl);
+  // 只保留点击前后 1s 内起的事件，输出压缩时间线
+  const lines = tl.ev.map((e) => `${String(e.at).padStart(6)}ms ${e.what}`);
+  const longs = tl.long.filter((l) => l.dur >= 200);
+  await page.close();
+  return { n, clickMs, totalMs: total, text, timeline: lines, longTasks: longs };
+}
+
+const out = [];
+out.push(await runOnce(1));
+out.push(await runOnce(2));
+console.log(JSON.stringify(out, null, 1));
+await context.close();
+fs.rmSync(profile, { recursive: true, force: true });

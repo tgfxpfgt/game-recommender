@@ -649,7 +649,10 @@ describe('平台条目管线（不检索 Steam / MC 优先）', () => {
         ignoreNegativeCache: true
       });
       expect(r && r.platformOnly).toBe(true);
-      expect(r && r.platformTag).toEqual('模拟器');
+      // v14.43.1（用户裁决 2026-11-24）：徽章文案 = 具体机型（Switch 标记 → NS），
+      // 大类经 platformKind 透出（内容侧按大类选提示文案）
+      expect(r && r.platformTag).toEqual('NS');
+      expect(r && r.platformKind).toEqual('emulator');
       expect(steamCalls).toEqual(0); // 零 Steam 请求
     } finally {
       restore();
@@ -682,7 +685,8 @@ describe('平台条目管线（不检索 Steam / MC 优先）', () => {
         ignoreNegativeCache: true
       });
       expect(r && r.mcScore).toEqual(96);
-      expect(r && r.platformTag).toEqual('主机');
+      expect(r && r.platformTag).toEqual('NS2'); // v14.43.1：具体机型（标题 NS2 标记）
+      expect(r && r.platformKind).toEqual('console');
     } finally {
       restore();
     }
@@ -710,7 +714,8 @@ describe('平台条目管线（不检索 Steam / MC 优先）', () => {
         ignoreNegativeCache: true
       });
       expect(r && r.platformOnly).toBe(true);
-      expect(r && r.platformTag).toEqual('主机');
+      expect(r && r.platformTag).toEqual('NS2'); // v14.43.1：具体机型（标题 NS2 标记）
+      expect(r && r.platformKind).toEqual('console');
     } finally {
       restore();
     }
@@ -1082,5 +1087,84 @@ describe('双管线一致性门禁（v14.31.0 列表/详情防脱节）', () => 
     expect(detailSrc.includes('trySteamMissingMc')).toBe(true); // 详情侧 MC 兜底唯一写入点（recordNotFoundMeta）
     expect(detailSrc.includes('recordNotFoundMeta')).toBe(true);
     expect(listSrc.includes('getNotFoundMeta')).toBe(true); // 列表侧消费 meta（零 MC 新请求——steamMissing 路径）
+  });
+});
+
+// v14.43.1（F4）：站点归属判定单源——此前 7 处 `host.includes(domain)` 子串匹配
+// （仿冒域 `notxdgame.com` / `store.steampowered.com.evil.tld` 同样命中追踪开关、
+// Steam 页功能、适配器选择、布局兜底与下载网址缓存归属）+ 1 处正确的内联严格式。
+// 规则 domains 自 v10.5.0 强制为裸主机名，正确语义 = 相等或子域、标签边界严格。
+const siteHost = await import('../../shared/site-host.js');
+
+describe('站点归属单源 shared/site-host（v14.43.1：相等或子域、标签边界严格）', () => {
+  const { hostMatchesSite, hostMatchesAny } = siteHost;
+
+  test('相等 / 子域命中；父域 / 仿冒域 / 无标签边界不命中', () => {
+    expect(hostMatchesSite('xdgame.com', 'xdgame.com')).toBe(true);
+    expect(hostMatchesSite('www.xdgame.com', 'xdgame.com')).toBe(true);
+    expect(hostMatchesSite('a.b.xdgame.com', 'xdgame.com')).toBe(true);
+    expect(hostMatchesSite('xdgame.com', 'www.xdgame.com')).toBe(false); // 父域不匹配子域规则
+    expect(hostMatchesSite('notxdgame.com', 'xdgame.com')).toBe(false); // 前缀仿冒
+    expect(hostMatchesSite('xdgame.com.evil.tld', 'xdgame.com')).toBe(false); // 后缀仿冒
+    expect(hostMatchesSite('xdgame.com.evil.tld', 'evil.tld')).toBe(true); // 归属仿冒者自身的注册域——如实
+    expect(hostMatchesSite('store.steampowered.com.evil.tld', 'store.steampowered.com')).toBe(false);
+    expect(hostMatchesSite('evilsteam250.com', 'steam250.com')).toBe(false); // 旧 endsWith 无标签边界
+    expect(hostMatchesSite('club.steam250.com', 'steam250.com')).toBe(true);
+    expect(hostMatchesSite('xdgame.com.cn', 'xdgame.com')).toBe(false); // 多一级后缀不算同一站点
+    expect(hostMatchesSite('localhost', 'localhost')).toBe(true);
+  });
+
+  test('大小写与末尾点归一；空值/异型一律 false（空域名串不得命中一切主机）', () => {
+    expect(hostMatchesSite('WWW.XDGAME.com.', 'xdgame.com')).toBe(true);
+    expect(hostMatchesSite('', 'xdgame.com')).toBe(false);
+    expect(hostMatchesSite('xdgame.com', '')).toBe(false);
+    expect(hostMatchesSite('xdgame.com', null)).toBe(false);
+    expect(hostMatchesSite(undefined, 'xdgame.com')).toBe(false);
+    expect(hostMatchesSite('a.com', 123)).toBe(false);
+  });
+
+  test('hostMatchesAny：任一命中；非数组/空数组 false（"全追踪"语义由调用方决定）', () => {
+    expect(hostMatchesAny('www.xdgame.com', ['gamersky.com', 'xdgame.com'])).toBe(true);
+    expect(hostMatchesAny('www.xdgame.com', ['gamersky.com'])).toBe(false);
+    expect(hostMatchesAny('www.xdgame.com', [])).toBe(false);
+    expect(hostMatchesAny('www.xdgame.com', [''])).toBe(false);
+    expect(hostMatchesAny('www.xdgame.com', null)).toBe(false);
+    expect(hostMatchesAny('www.xdgame.com', 'xdgame.com')).toBe(false);
+  });
+
+  test('消费点接线：7 个判定点均走单源，生产面不再有子串主机匹配；tracker 内联式同式', async () => {
+    const fs = await import('node:fs');
+    const ROOT = new URL('../../', import.meta.url);
+    /** @param {string} rel */
+    const read = (rel) => fs.readFileSync(new URL(rel, ROOT), 'utf8');
+    for (const f of [
+      'content/core/page-init.js',
+      'content/adapters/builder.js',
+      'content/list/list-page.js',
+      'content/detail/sidebar.js',
+      'content/list/xdgrid-layout.js',
+      'background/handlers/download-sites.js',
+      'background/sites/search.js'
+    ]) {
+      expect(read(f), f).toContain('shared/site-host.js');
+    }
+    expect(read('content/core/page-init.js')).not.toContain("domain.endsWith('steam250.com')");
+    /** @param {string} dir @param {string[]} [out] */
+    const walk = (dir, out = []) => {
+      for (const ent of fs.readdirSync(new URL(dir, ROOT), { withFileTypes: true })) {
+        const rel = dir + '/' + ent.name;
+        if (ent.isDirectory()) walk(rel, out);
+        else if (ent.name.endsWith('.js')) out.push(rel);
+      }
+      return out;
+    };
+    // 有意差异登记：storage/history.js 的 inferSiteFromDomain 以部分域名标签做
+    // 历史分组展示（宽松匹配覆盖多后缀镜像域），不是功能归属判定——不参与开关/缓存归属
+    const offenders = [...walk('content'), ...walk('background')]
+      .filter((f) => f !== 'background/storage/history.js')
+      .filter((f) => /\b(?:domain|host|hostname)\.includes\(\w+\)/.test(read(f)));
+    expect(offenders).toEqual([]);
+    // 经典脚本内联式（tracker 的 disabledSites 判断）与单源同式——双向钉死
+    expect(read('content/tracker.js')).toContain("host === d || host.endsWith('.' + d)");
   });
 });

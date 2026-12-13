@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-18T20:20:10Z",
-  "note": "套件墙钟预算单源（L3）。measuredMs = 本机实测（Windows，串行无并行负载）；capMs = ceil(measuredMs*1.5/5000)*5000。v14.29.1 变更面化后口径：coverageGate = vitest related <新增文件> + 插桩（实测 24s，原先全量 112.3s——变更面自动触发）；mutations 无独立预算（gate:fast 内 76.9s→0.2-15s 按变更面浮动，整链 gateFast 兜底）。gateFast = 含受影响测试的普通批次口径。超预算先复跑排除机器负载，仍超才调整基线。 校准来源：hyperfine 3 轮 mean（2026-11-18T20:20:10Z，calibrate-budgets.mjs）。",
+  "generatedAt": "2026-12-12T02:44:46Z",
+  "note": "套件墙钟预算单源（L3）。measuredMs = 本机实测（Windows，串行无并行负载）；capMs = ceil(measuredMs*1.5/5000)*5000。v14.29.1 变更面化后口径：coverageGate = vitest related <新增文件> + 插桩（实测 24s，原先全量 112.3s——变更面自动触发）；mutations 无独立预算（gate:fast 内 76.9s→0.2-15s 按变更面浮动，整链 gateFast 兜底）。gateFast = 含受影响测试的普通批次口径。超预算先复跑排除机器负载，仍超才调整基线。 校准来源：hyperfine 3 轮 mean（2026-11-18T20:20:10Z，calibrate-budgets.mjs）；2026-12-12（v14.43.1）局部重校：e2eMock（hyperfine 3 轮 mean 85.5s）+ gateFull 人工按完整全量门实测更新（789.3s：缺陷回放全量范围——旧基线测于该步为变更面口径时，未计入整链）+ coverageGate 按本批新增文件面实测重校（37.8s）。",
   "budgets": [
     {
       "id": "unit",
@@ -17,8 +17,9 @@
     {
       "id": "e2eMock",
       "label": "npm run e2e:pw（@playwright/test 节管线，内聚 build——v14.36.0 B4 阶段 3 切换）",
-      "measuredMs": 67159,
-      "capMs": 105000
+      "measuredMs": 85545,
+      "capMs": 130000,
+      "note": "v14.43.1：E2E 节扩充后重校（隔离 hyperfine 3 轮 mean 85.5s，min 84.7s / max 86.3s；gate 上下文冷启动首启 102.4s）"
     },
     {
       "id": "visual",
@@ -30,8 +31,9 @@
     {
       "id": "coverageGate",
       "label": "npm run coverage:gate（新增文件 vitest related + 插桩——变更面化后）",
-      "measuredMs": 24000,
-      "capMs": 40000
+      "measuredMs": 37771,
+      "capMs": 60000,
+      "note": "v14.43.1：耗时随新增文件面浮动——本批新增文件较多，两次全量门实测 37.0s / 37.8s 贴旧上限 40s，按本批变更面实测重校（空变更面仍为秒级跳过）"
     },
     {
       "id": "gateFast",
@@ -42,8 +44,9 @@
     {
       "id": "gateFull",
       "label": "npm run gate（整条全量门）",
-      "measuredMs": 409590,
-      "capMs": 615000
+      "measuredMs": 789287,
+      "capMs": 1185000,
+      "note": "v14.43.1：首次完整全量门实测（2026-12-12，冷缓存）——静态门禁群+lint/typecheck 约 13s、全量 vitest 两阶段 177.8s、缺陷回放 44 条全量范围 325.9s、coverage:gate 37.0s、覆盖率快照 111.5s、E2E 102.4s、visual 14.1s、打包/实装验收 5.1s。旧基线 409.6s 测于缺陷回放为变更面口径（203ms 级）时"
     }
   ]
 }

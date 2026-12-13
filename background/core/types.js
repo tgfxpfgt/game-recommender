@@ -54,6 +54,10 @@
  * @property {Array<Object>} [events] - TRACK_EVENT_BATCH 批量事件
  * @property {string} [url] - FETCH_IMAGE_DATA_URL 单个详情页地址
  * @property {number} [maxKb] - FETCH_IMAGE_DATA_URL 压缩上限 KB
+ * @property {string} [provider] - v14.43.1：TEST_LLM_CONNECTION 模型提供商（local/openai/custom）
+ * @property {string} [endpoint] - v14.43.1：TEST_LLM_CONNECTION 端点
+ * @property {string} [apiKey] - v14.43.1：TEST_LLM_CONNECTION 远程密钥（可选，≤500）
+ * @property {string} [model] - v14.43.1：TEST_LLM_CONNECTION 模型名（可选，≤200）
  * @property {string} [host] - SITE_ADAPTER_ALERT 站点 host
  * @property {string} [source] - LOG_PERF 上报来源（content/page）
  * @property {string} [metric] - LOG_PERF 指标名

@@ -25,16 +25,10 @@ const PANEL_STATUS_STYLE = 'padding:14px;text-align:center;color:#8f98a0;';
 // href 协议复核（铁律：规则包/外部输入渲染进 href 前只接受 http(s)——
 // escapeAttr 不拦 javascript: 伪协议，Preact setAttribute 同样不拦，守卫前置）
 // href protocol guard: only http(s) passes (rule-pack data is external input).
+// v14.43.1（F4）：实现收敛单源（shared/escape.js 全局 safeHref，经 common 转出）——
+// 与内容侧其余 href 消费点同一份；语义不变（按当前页面地址解析）
 /** @param {string} raw @returns {string} 合法绝对 URL 或空串 */
-function safeHref(raw) {
-  try {
-    const u = new URL(raw, location.href);
-    if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
-  } catch {
-    /* 非法 URL → 无链接 */
-  }
-  return '';
-}
+const safeHref = common.safeHref;
 
 // ============ 功能3：Steam页面下载站资源浮窗 ============
 // 显示下载站搜索结果，提供详情页跳转链接（v1.1 起不再提供网盘直链）。

@@ -22,12 +22,12 @@
       "2026-11-03 下调 main 510→495（v14.13 B8：message-contract 校验助手五函数补类型；剩余债集中于规则表 (m)=> 形态，后续表驱动重构时清偿）"
     ]
   },
-  "xssUnescapedInterpolations": 75,
+  "xssUnescapedInterpolations": 86,
   "xssScan": {
-    "scope": "content/options/dashboard/popup/sidepanel/welcome/hub/freegames/shared 生产 JS 的 innerHTML 模板串",
-    "rule": "含引号的 ${...} 插值未经 esc/escapeHtml/escapeAttr 包裹即计数（纯数字/布尔运算豁免）",
-    "note": "白名单制口径（v14.2.0 审查修复）：默认可疑、明确放行——转义函数完整包裹或受控方法（toFixed/toLocaleDateString/formatRelativeTime 等）豁免。72 处实测（2026-10-06）含预拼接变量（progressHtml/rows/reasonLine 等上游已转义）与数字配置类噪声；棘轮只降不升，逐批清零。原 19 处口径为含引号子集（漏纯变量形态，已废弃）。",
-    "enforcedBy": "test-integrity『XSS 未防护插值 ≤ 棘轮基线』"
+    "scope": "content/options/dashboard/popup/sidepanel/welcome/hub/freegames/shared 的 .js/.mjs（vendored preact-globals.js 除外）：含 HTML 标签的模板字面量（含嵌套）+ 含标签字面量的字符串拼接链",
+    "rule": "默认可疑、按语法放行：esc/escapeHtml/escapeAttr 完整包裹、受控数值/日期格式化（toFixed/toLocale*/formatRelativeTime/Number/Math.* 等）、纯字面量、分支可证安全的三元直接放行；其余逐条登记 scripts/xss-interp-allowlist.json（文件 + 归一化表达式 sha256 前 12 位 + 理由码）",
+    "note": "v14.43.1（F3）：旧入口'含 .innerHTML = 的行'自 v15 阶段 3 退役 innerHTML 后在生产代码命中 0 行（仅剩注释）——检出恒 0 ≤ 旧基线 75，'只降不升'实为空转。新口径下真实待登记 86 处（此前从未被看见），故数字 75→86 是口径切换的如实计量而非回退：86 = 词法层扫描（tests/integration/html-lexer.mjs，与 acorn 逐字交叉校验 337/337）对全部生产代码的实测值，逐条理由码经人工审读。门禁双向精确匹配：新增未登记 → 红；登记项失配 → 红（防失明与陈旧）。本数字只能随 allowlist 条目下调（两把钥匙）。",
+    "enforcedBy": "test-integrity-security『XSS 未防护插值：检出集 ≡ 登记白名单（双向）』"
   },
   "notes": [
     "noImplicitAny 现为关闭（非 roadmap 预期的 warn）——全开约 1570 处需整库类型工程，",
@@ -49,5 +49,5 @@
       "此基线从此锁 0——任何隐式 any 回流直接红。"
     ]
   },
-  "xssBaselineNote": "v14.28.12：75 = 74 + candidates.js:273 reasonText 三元（B2-F4 失败原因映射——受控静态片段，三个分支均为代码内固定文案、无外部数据插值；v14.22.2 入口按钮 74 与 v14.19.0 platformSection 73 基线说明仍适用：其插值全 esc/escapeAttr）"
+  "xssBaselineNote": "v14.43.1（F3）：86 = scripts/xss-interp-allowlist.json 登记条目总数（唯一 文件+哈希）。v14.28.12 的 75 及更早说明均属旧口径（innerHTML 行入口，实测失明），已废止。"
 }

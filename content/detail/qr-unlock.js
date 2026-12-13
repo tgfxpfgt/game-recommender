@@ -12,6 +12,7 @@
  * link next to the QR (clickable + copy button). Lazy-loads the decoder.
  */
 import * as debug from '../core/debug.js';
+import * as common from '../core/common.js'; // v14.43.1：href 协议白名单单源（safeHref）
 // v14.26.0 P1-6：消息超时单源（出站图片代取走长超时组）
 import { MSG_TIMEOUT_LONG_MS } from '../core/timeouts.js';
 
@@ -140,18 +141,13 @@ function insertResult(el, url) {
   // 解码结果是攻击者可控输入——仅接受 http(s)，拒绝 javascript:/data: 等伪协议
   // v10.5.0：此前把 escapeAttr 赋给 href 属性（既破坏 & 又放行伪协议）
   // Decoded QR text is attacker-controlled: allow only http(s) schemes.
-  let safeHref = '';
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') safeHref = parsed.href;
-  } catch {
-    /* 非法 URL → 不设置 href / invalid URL: leave href unset */
-  }
-  if (safeHref) link.href = safeHref;
+  // v14.43.1（F4）：协议白名单收敛单源 common.safeHref（此前内联 URL 解析副本）
+  const linkHref = common.safeHref(url);
+  if (linkHref) link.href = linkHref;
   link.target = '_blank';
   link.rel = 'noopener';
   link.textContent = `🔗 二维码链接: ${url.length > 60 ? url.slice(0, 60) + '…' : url}`;
-  link.title = safeHref ? '二维码解码结果（点击打开）' : '二维码解码结果（非 http 链接，不提供跳转）';
+  link.title = linkHref ? '二维码解码结果（点击打开）' : '二维码解码结果（非 http 链接，不提供跳转）';
 
   const copyBtn = document.createElement('button');
   copyBtn.className = 'gr-qr-copy';

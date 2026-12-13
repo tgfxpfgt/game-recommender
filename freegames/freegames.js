@@ -265,7 +265,8 @@ function renderGameCard(game) {
       );
   // 领取按钮：始终为可点击链接（可重复点击），已领取仅改变样式/文案。
   // v3.4.1：仅渲染合法 http(s) 链接，否则降级为无跳转按钮（防 javascript: 伪协议）
-  const safeUrl = /^https?:\/\//i.test(game.url || '') ? game.url : '';
+  // v14.43.1（F4）：协议白名单收敛 shared/escape.js 全局 safeHref（原内联正则副本）
+  const safeUrl = safeHref(game.url);
   /** @type {any} */
   const claimProps = {
     class: 'claim-btn' + (game.claimed ? ' claimed' : ''),

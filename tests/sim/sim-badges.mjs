@@ -1,3 +1,7 @@
+import { Window } from 'happy-dom';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
 /**
  * 游戏雷达 Game Radar - 内容脚本模拟：徽章开关与过滤联动 / Sim: badge visibility gates
@@ -410,4 +414,117 @@ simTest('8g. MC 徽章组 4 块（具体平台/媒体分/用户分/发售日）+
   expect(kids2.length).toEqual(2);
   expect(kids2[0].textContent).toEqual('NS2');
   expect(kids2[1].textContent).toEqual('MC 82');
+});
+
+// ============ v14.43.1：平台提示文案按大类 platformKind（用户裁决 2026-11-24） ============
+// 徽章文案自 v14.43.0 起是具体机型（NS/NS2）——旧的 `platformTag === '模拟器'`
+// 判断随之静默失效（带 Switch 标记的模拟器条目被套上主机提示）。回归点：
+// ① emulator+NS → 模拟器文案；② console+NS2 → 主机文案；③ steam-missing → 专属
+// 文案（此前落入主机文案）；④ 旧缓存结果无 platformKind → 按标记文案回退。
+// Tooltip follows platformKind (category), not the model-specific badge tag.
+simTest('8h. 平台提示文案按大类 platformKind 选择（标签具体机型不干扰）', async () => {
+  const GR = getGR();
+  const titleOf = (item) => {
+    const b = badgeKids(item.a).find((c) => (c.className || '').includes('gr-platform-badge'));
+    return b ? String(b.getAttribute('title') || b.title || '') : '';
+  };
+  const render = (name, id, rating) => {
+    const item = makeItem(name, id);
+    documentMock.body.appendChild(item.li);
+    GR.badges.prependPlatformBadge(
+      { element: item.li, link: item.a, name, url: `https://www.xianyudanji.gg/${id}.html`, titleEl: item.a },
+      rating,
+      DEFAULT_SETTINGS
+    );
+    return item;
+  };
+  // ① 模拟器条目带 Switch 标记：标签 NS，提示仍是模拟器文案
+  const emu = render('模拟器NS条目', 93, {
+    platformOnly: true,
+    platformKind: 'emulator',
+    platformTag: 'NS',
+    appId: null
+  });
+  expect(badgeKids(emu.a)[0].textContent).toEqual('NS');
+  expect(titleOf(emu).includes('模拟器/ROM')).toEqual(true);
+  expect(titleOf(emu).includes('主机平台游戏')).toEqual(false);
+  // ② 主机条目：标签 NS2，提示主机文案
+  const con = render('主机NS2条目', 94, {
+    platformOnly: true,
+    platformKind: 'console',
+    platformTag: 'NS2',
+    appId: null
+  });
+  expect(titleOf(con).includes('主机平台游戏')).toEqual(true);
+  // ③ Steam 未发售：专属文案，不再落入主机文案
+  const miss = render('未发售条目', 95, {
+    steamMissing: true,
+    platformKind: 'steam-missing',
+    platformTag: 'Steam 未发售',
+    mcScore: 80,
+    appId: null
+  });
+  expect(titleOf(miss).includes('Steam 未收录')).toEqual(true);
+  expect(titleOf(miss).includes('主机平台游戏')).toEqual(false);
+  // ④ 兼容：旧缓存结果无 platformKind → 按标记文案回退
+  const legacy = render('旧缓存模拟器条目', 96, { platformOnly: true, platformTag: '模拟器', appId: null });
+  expect(titleOf(legacy).includes('模拟器/ROM')).toEqual(true);
+});
+
+// ============ v14.43.1：源码树（未构建）装载守卫 → 页面可见横幅（铁律 15） ============
+// v14.39.0 坏包事件：用户装载了源码树形态的发布 zip，列表徽章 0 个而自检卡全绿
+// ——tracker 的源码树守卫当时只写存储标记 + console.error，用户看不到任何提示。
+// 回归点：① 调用点在非打包分支内（删掉调用 = 退回"只写日志"）；② 横幅函数在
+// DOM 上真实创建可见元素（文案/两按钮/打开自检页/关闭即移除/重复调用不叠加），
+// 且实现不含 innerHTML。函数经源码切片取出执行——tracker 顶层 IIFE 依赖整套
+// chrome 运行时，不宜整文件求值。
+// Regression for the log-only source-tree guard (iron rule 15): the guard must
+// create a visible banner, not just a console line.
+simTest('8i. 源码树装载守卫必须产生页面可见横幅（铁律 15）', async () => {
+  const src = fs.readFileSync(
+    path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'content', 'tracker.js'),
+    'utf-8'
+  );
+  const guardHead = "if (typeof __GR_BUNDLE__ === 'undefined' || !__GR_BUNDLE__) {";
+  const guardAt = src.indexOf(guardHead);
+  expect(guardAt).toBeGreaterThan(0);
+  // 非打包分支 = guardHead 到首个 2 空格缩进的闭括号（块内 try/catch 均为 4 空格）
+  const guardBlock = src.slice(guardAt, src.indexOf('\n  }\n', guardAt));
+  expect(guardBlock.includes('showSourceTreeBanner();')).toBe(true); // ① 调用点
+  // ② 行为：函数定义紧邻守卫之前
+  const start = src.indexOf('function showSourceTreeBanner() {');
+  const end = src.indexOf(guardHead, start);
+  expect(start).toBeGreaterThan(0);
+  expect(end).toBeGreaterThan(start);
+  const fnSrc = src.slice(start, end);
+  expect(fnSrc.includes('innerHTML')).toBe(false);
+  // 独立 happy-dom Window：harness 把文档级 getElementById/querySelectorAll 桩成
+  // 旧语义（恒 null/套件桩），验证不了"按 id 查找"——横幅函数与 harness 无关。
+  const doc = new Window({ url: 'https://example.test/' }).document;
+  /** @type {string[]} */
+  const opened = [];
+  const show = new Function('document', 'window', 'chrome', fnSrc + '\nreturn showSourceTreeBanner;')(
+    doc,
+    {
+      open: (/** @type {string} */ u) => {
+        opened.push(u);
+        return null;
+      }
+    },
+    { runtime: { getURL: (/** @type {string} */ p) => 'chrome-extension://test/' + p } }
+  );
+  show();
+  const banner = doc.getElementById('gr-sourcetree-banner');
+  expect(!!banner).toBe(true);
+  expect(String(banner.textContent).includes('未构建的源码目录')).toBe(true);
+  /** @type {any[]} */
+  const buttons = Array.from(banner.querySelectorAll('button'));
+  expect(buttons.length).toEqual(2);
+  expect(buttons[0].textContent).toEqual('打开自检页');
+  buttons[0].click();
+  expect(opened).toEqual(['chrome-extension://test/dashboard/dashboard.html']);
+  show(); // 幂等：不叠加
+  expect(doc.querySelectorAll('#gr-sourcetree-banner').length).toEqual(1);
+  buttons[1].click(); // 关闭即移除
+  expect(doc.getElementById('gr-sourcetree-banner')).toBe(null);
 });

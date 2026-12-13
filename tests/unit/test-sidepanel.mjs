@@ -22,6 +22,9 @@ globalThis.escapeHtml = (/** @type {unknown} */ t) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 globalThis.escapeAttr = globalThis.escapeHtml;
+// v14.43.1（F4）：领取链接经 safeHref 协议白名单——取真实实现（shared/escape.js
+// 单源；happy-dom 下其 div 实现可用，上文的纯字符串桩随之被替换，页面不消费转义全局）
+await import('../../shared/escape.js');
 // Preact 垫片（页面 P() 经 globalThis.__GR_PREACT__ 取——preact-globals 同源）
 /** @type {any} */ (globalThis).__GR_PREACT__ = { h, render, Fragment };
 
@@ -96,6 +99,27 @@ describe('SidePanel 页面 IIFE（三个刷新链路）', () => {
     await import('../../sidepanel/sidepanel.js?reload=' + Date.now()); // 重新执行 IIFE
     const el = win.document.getElementById('spFreeBody');
     await vi.waitFor(() => expect(el && el.textContent).toContain('没有限免'));
+    handlers.GET_FREE_GAMES = async () => ({
+      data: { games: [{ title: 'Game X', platformName: 'Steam', url: 'https://x' }] }
+    });
+  });
+
+  it('限免速览：领取链接过 safeHref（javascript: 伪协议不渲染链接，v14.43.1 F4）', async () => {
+    handlers.GET_FREE_GAMES = async () => ({
+      data: {
+        games: [
+          { title: 'Bad Link', platformName: 'X', url: 'javascript:alert(1)' },
+          { title: 'Good Link', platformName: 'Steam', url: 'https://store.steampowered.com/a' }
+        ]
+      }
+    });
+    await import('../../sidepanel/sidepanel.js?reload=' + Date.now());
+    const el = win.document.getElementById('spFreeBody');
+    await vi.waitFor(() => expect(el && el.textContent).toContain('Good Link'));
+    expect(el && el.textContent).toContain('Bad Link'); // 条目照常显示，只是不带链接
+    const links = /** @type {any} */ (el).querySelectorAll('a');
+    expect(links.length).toBe(1);
+    expect(links[0].getAttribute('href')).toBe('https://store.steampowered.com/a');
     handlers.GET_FREE_GAMES = async () => ({
       data: { games: [{ title: 'Game X', platformName: 'Steam', url: 'https://x' }] }
     });

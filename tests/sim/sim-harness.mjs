@@ -432,8 +432,24 @@ async function loadModules() {
   let mods = null;
   for (let attempt = 0; attempt < 3 && !mods; attempt++) {
     try {
-      mods = await Promise.all(MODULE_FILES.map((f) => import(new URL('../../' + f, import.meta.url).href)));
+      // v14.43.1 根因修复：**顺序** import，禁止 Promise.all 并发装载。
+      // 实证（sim-badges 单文件隔离连跑 20 次：10 红；插桩记录 list-state.js
+      // 的 import.meta.url 实例化次数）：并发首装时 list-page.js 与
+      // list-batch.js 两条路径同时首次请求共同依赖 list-state.js，模块运行器
+      // 缓存尚未写入 → **同一 URL 求值两次**。通过运行 1 实例/10 次状态写入；
+      // 失败运行 2 实例/0 次写入——harness 绑定的模块图被撕成两半，测试手里的
+      // _state 与真正渲染徽章的 list-batch 所持 _state 不是同一对象 → 信号永
+      // 不触发（"节 2/2b 推送丢失 20~50%"同源）。顺序装载保证共享依赖首装
+      // 只有一条路径；此前的处方（retry:2 / 超时 20s→90s）只治症状。
+      // Sequential first-load: concurrent dynamic imports of sibling modules
+      // raced on their shared dependency and double-instantiated it (same URL,
+      // two instances), splitting the module graph under test.
+      mods = [];
+      for (const f of MODULE_FILES) {
+        mods.push(await import(new URL('../../' + f, import.meta.url).href));
+      }
     } catch (e) {
+      mods = null;
       if (attempt === 2) throw e;
       await new Promise((r) => setTimeout(r, 50));
     }

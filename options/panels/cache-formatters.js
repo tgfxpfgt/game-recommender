@@ -34,7 +34,9 @@
       .map(([label, ok, ttlKey]) => {
         const color = ok ? '#a3cf06' : '#8f98a0';
         const bg = ok ? 'rgba(163,207,6,0.12)' : 'rgba(143,152,160,0.12)';
-        return `<span title="${ok ? '缓存有效' : '缺失或已过期'}${ttlText(ttlKey)}" style="display:inline-block;margin-right:3px;padding:0 5px;border-radius:3px;font-size:10.5px;color:${color};background:${bg};">${label}</span>`;
+        // v14.43.1（F3）：title 属性含设置值 t.unit——属性上下文必须 escapeAttr（铁律 #1）
+        const title = escapeAttr((ok ? '缓存有效' : '缺失或已过期') + ttlText(ttlKey));
+        return `<span title="${title}" style="display:inline-block;margin-right:3px;padding:0 5px;border-radius:3px;font-size:10.5px;color:${color};background:${bg};">${label}</span>`;
       })
       .join('');
   }
@@ -44,13 +46,16 @@
   // v10.7.0：删除字面量 fallback——假单源是漂移温床
   /** @param {number|null} rate */
   function formatRatingBadge(rate) {
-    if (rate === null || rate === undefined) {
+    // v14.43.1（F3）：rate 先数值归一再入模板——入参来自缓存条目 positiveRate
+    // （异型条目为字符串/对象），此前裸插值；非有限数走"暂无"分支（同 null 语义）
+    const r = Number(rate);
+    if (rate === null || rate === undefined || !Number.isFinite(r)) {
       return `<span class="rating-badge" style="color:#8f98a0;background:rgba(143,152,160,0.12);border-color:#3a3a4a;">暂无</span>`;
     }
     const P = globalThis.__GR_PATTERNS__;
-    const color = P.ratingColorFor(rate);
-    const bg = P.ratingBgFor(rate);
-    return `<span class="rating-badge" style="color:${color};background:${bg};border-color:${color};">${rate}%</span>`;
+    const color = P.ratingColorFor(r);
+    const bg = P.ratingBgFor(r);
+    return `<span class="rating-badge" style="color:${color};background:${bg};border-color:${color};">${r}%</span>`;
   }
 
   // Steam 条目类型徽章（game 蓝色 / dlc 橙 / 其他紫灰）
@@ -107,20 +112,28 @@
   }
 
   // 格式化下载站网址（主网址 + 展开链接）
+  // v14.43.1（F4）：href 过 safeHref 协议白名单（escapeAttr 只转义不拦伪协议；URL 来自
+  // 页面可控的点击采集）——非 http(s) 降级为纯文本，与详情页下载面板同一口径
   /** @param {any} downloadUrls @param {any} primaryUrl */
   function formatDownloadUrls(downloadUrls, primaryUrl) {
     if (!Array.isArray(downloadUrls)) downloadUrls = []; // v10.9：旧条目异型守卫
     if (downloadUrls.length === 0) {
+      const href = safeHref(primaryUrl);
       return primaryUrl
-        ? `<a href="${escapeAttr(primaryUrl)}" target="_blank" rel="noopener">${escapeHtml(truncateUrl(primaryUrl))}</a>`
+        ? href
+          ? `<a href="${escapeAttr(href)}" target="_blank" rel="noopener">${escapeHtml(truncateUrl(primaryUrl))}</a>`
+          : `<span>${escapeHtml(truncateUrl(primaryUrl))}</span>`
         : '—';
     }
     return downloadUrls
       .map(
         (/** @type {any} */ u) => `
       <div style="margin-bottom:2px;">
-        <span style="color:#8f98a0;font-size:10px;">${escapeHtml(u.siteName)}:</span>
-        <a href="${escapeAttr(u.url)}" target="_blank" rel="noopener">${escapeHtml(truncateUrl(u.url))}</a>
+        <span style="color:#8f98a0;font-size:10px;">${escapeHtml(u.siteName)}:</span>${
+          safeHref(u.url)
+            ? `<a href="${escapeAttr(safeHref(u.url))}" target="_blank" rel="noopener">${escapeHtml(truncateUrl(u.url))}</a>`
+            : `<span>${escapeHtml(truncateUrl(u.url))}</span>`
+        }
         <span style="color:#8f98a0;font-size:10px;margin-left:6px;">调用 ${formatTime(u.lastCalled)}</span>
       </div>
     `

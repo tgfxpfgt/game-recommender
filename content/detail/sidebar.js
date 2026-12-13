@@ -25,6 +25,7 @@ import { createSteamActions } from './sidebar-actions.js'; // v14.5.0 B7：回�
 import { mountView, h } from '../core/preact-mount.js'; // v15 阶段 3 全量迁移：浮窗视图 Preact 渲染
 // v14.26.0 P1-6：消息超时单源（Steam 检索为出站长超时）
 import { MSG_TIMEOUT_LONG_MS } from '../core/timeouts.js';
+import { hostMatchesAny } from '../../shared/site-host.js'; // v14.43.1：站点归属单源
 
 const dbg = (/** @type {...any} */ ...a) => debug.dbg(...a);
 const BTN_FAIL_FEEDBACK_MS = 1500; // 按钮失败文案恢复延时（v14.6.2：具名单点，两按钮共用）
@@ -391,7 +392,8 @@ export function createSteamFloat(gameName, settings) {
   const reverseSiteDomain = (() => {
     const sites = (settings && settings.trackedSites) || [];
     const domain = window.location.hostname;
-    const onTracked = sites.length === 0 || sites.some((/** @type {string} */ s) => domain.includes(s));
+    // v14.43.1（F4）：相等或子域、标签边界严格（此前 includes 子串匹配）
+    const onTracked = sites.length === 0 || hostMatchesAny(domain, sites);
     return onTracked ? null : sites[0] || null;
   })();
 

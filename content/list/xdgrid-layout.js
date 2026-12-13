@@ -11,6 +11,7 @@
 import * as common from '../core/common.js';
 import * as debug from '../core/debug.js';
 import * as builder from '../adapters/builder.js';
+import { hostMatchesSite } from '../../shared/site-host.js'; // v14.43.1：站点归属单源
 
 const dbg = (/** @type {...any} */ ...a) => debug.dbg(...a);
 
@@ -164,7 +165,7 @@ export function applyLayout(cfg, items) {
 // 两处粘贴收敛于此（AGENTS 记录的“有意保留的兜底”语义不变）
 /** @param {string} host @param {{gridLayoutDefault?: boolean}} [features] @returns {boolean} */
 export function isXdgameFallback(host, features) {
-  return (features && features.gridLayoutDefault === true) || String(host || '').includes('xdgame.com');
+  return (features && features.gridLayoutDefault === true) || hostMatchesSite(host, 'xdgame.com');
 }
 
 /** @param {Record<string, any>} all @param {string} host */

@@ -1,0 +1,460 @@
+{
+  "_note": "v14.43.1（F3）：XSS 插值扫描改为\"默认可疑 + 逐条登记\"——含 HTML 标签的模板字面量与字符串拼接链中，未按语法可证安全（esc/escapeHtml/escapeAttr 完整包裹、受控数值/日期格式化、纯字面量、安全三元）的插值，必须在此按（文件, 表达式哈希）登记并给出理由码。门禁双向精确匹配：新增未登记 → 红；登记项已不存在 → 红（防失明与陈旧）。新增登记须同时上调 scripts/lint-baseline.json 的 xssUnescapedInterpolations（两把钥匙）。键 h = 归一化表达式 sha256 前 12 位。",
+  "reasons": {
+    "number": "数值：计数/坐标/尺寸/日期分量——来源已由 Number()/Math.*/toFixed/Number.isFinite 归一",
+    "const": "固定值：代码内字面量或常量表取值（色值/类名/文案），含仅返回固定文案集的本地助手",
+    "controlled": "受控格式化输出：相对时间/热度标签/时间串等——输出集合由代码确定，无原始数据透出",
+    "escaped": "构造处已转义：变量在赋值或参数处已经 escapeHtml/escapeAttr 处理",
+    "fragment": "预构建 HTML 片段：其内部插值已转义，或由模板/拼接链扫描对子片段独立受检"
+  },
+  "files": {
+    "content/core/debug.js": [
+      {
+        "h": "9c2246c9fdaf",
+        "expr": "stateCls(DEBUG.pageType === '未检测' ? '⚠️' : '✅')",
+        "why": "const"
+      },
+      {
+        "h": "51b4e5ad948f",
+        "expr": "stateCls(DEBUG.steamStatus)",
+        "why": "const"
+      },
+      {
+        "h": "c5562061befa",
+        "expr": "DEBUG.downloadEvents",
+        "why": "number"
+      }
+    ],
+    "content/detail/render/inline-html.js": [
+      {
+        "h": "d77224886b6f",
+        "expr": "d.getFullYear()",
+        "why": "number"
+      },
+      {
+        "h": "fbb7f8865cd7",
+        "expr": "pad(d.getMonth() + 1)",
+        "why": "number"
+      },
+      {
+        "h": "053e87236bb7",
+        "expr": "pad(d.getDate())",
+        "why": "number"
+      },
+      {
+        "h": "67dbb746f27a",
+        "expr": "renderMatchConfidenceRow(data)",
+        "why": "fragment"
+      },
+      {
+        "h": "df82d7244147",
+        "expr": "sentiment",
+        "why": "const"
+      },
+      {
+        "h": "ad92cb63d0e1",
+        "expr": "levelIcon",
+        "why": "const"
+      },
+      {
+        "h": "a575b79868a2",
+        "expr": "score",
+        "why": "number"
+      },
+      {
+        "h": "2f594d97174d",
+        "expr": "fmt(total)",
+        "why": "number"
+      },
+      {
+        "h": "4abc58527e3b",
+        "expr": "updatedHtml",
+        "why": "fragment"
+      },
+      {
+        "h": "92f9d8d6eba9",
+        "expr": "fmt(positive)",
+        "why": "number"
+      },
+      {
+        "h": "e56633f899b2",
+        "expr": "fmt(Math.max(total - positive, 0))",
+        "why": "number"
+      }
+    ],
+    "content/detail/render/match-confidence-row.js": [
+      {
+        "h": "9c0211c51d04",
+        "expr": "detail",
+        "why": "fragment"
+      },
+      {
+        "h": "74284d9dcbcc",
+        "expr": "color",
+        "why": "const"
+      },
+      {
+        "h": "3f14db6ed200",
+        "expr": "bg",
+        "why": "const"
+      },
+      {
+        "h": "4f1a55de40bc",
+        "expr": "border",
+        "why": "const"
+      },
+      {
+        "h": "1aca80e8b55c",
+        "expr": "label",
+        "why": "const"
+      }
+    ],
+    "content/detail/render/rating-rows.js": [
+      {
+        "h": "cdcb6636f5d5",
+        "expr": "parts.join(' · ')",
+        "why": "fragment"
+      },
+      {
+        "h": "1aca80e8b55c",
+        "expr": "label",
+        "why": "const"
+      },
+      {
+        "h": "74284d9dcbcc",
+        "expr": "color",
+        "why": "const"
+      },
+      {
+        "h": "8abf27b86912",
+        "expr": "num(rate)",
+        "why": "number"
+      },
+      {
+        "h": "2f594d97174d",
+        "expr": "fmt(total)",
+        "why": "number"
+      },
+      {
+        "h": "8fcfccf675b1",
+        "expr": "reason",
+        "why": "fragment"
+      },
+      {
+        "h": "68b076be5ba9",
+        "expr": "rel",
+        "why": "fragment"
+      },
+      {
+        "h": "d938e63765a6",
+        "expr": "pts.length",
+        "why": "number"
+      },
+      {
+        "h": "1f6fa6f69d18",
+        "expr": "min",
+        "why": "number"
+      },
+      {
+        "h": "9baf3a40312f",
+        "expr": "max",
+        "why": "number"
+      },
+      {
+        "h": "fcb5f40df9be",
+        "expr": "W",
+        "why": "number"
+      },
+      {
+        "h": "44bd7ae60f47",
+        "expr": "H",
+        "why": "number"
+      },
+      {
+        "h": "4d1051bad7ac",
+        "expr": "coords.join(' ')",
+        "why": "number"
+      },
+      {
+        "h": "3547cb112ac4",
+        "expr": "last",
+        "why": "number"
+      }
+    ],
+    "content/detail/render/sidebar-html.js": [
+      {
+        "h": "4201b5040e14",
+        "expr": "factRows",
+        "why": "fragment"
+      },
+      {
+        "h": "ef591fbe41b9",
+        "expr": "mcSlug",
+        "why": "escaped"
+      },
+      {
+        "h": "4c176c1aceea",
+        "expr": "mcColor",
+        "why": "const"
+      },
+      {
+        "h": "7de7c8cc5d29",
+        "expr": "mcScore",
+        "why": "number"
+      },
+      {
+        "h": "20f0f6243c7f",
+        "expr": "userColor",
+        "why": "const"
+      },
+      {
+        "h": "4b36d0ff047e",
+        "expr": "userScore",
+        "why": "number"
+      },
+      {
+        "h": "36760ae63f15",
+        "expr": "cacheAgeText",
+        "why": "controlled"
+      },
+      {
+        "h": "04f6d9329202",
+        "expr": "spyHeatLabel()",
+        "why": "controlled"
+      },
+      {
+        "h": "8482499aa165",
+        "expr": "spyBody",
+        "why": "fragment"
+      },
+      {
+        "h": "2394532647e2",
+        "expr": "days <= 30 ? days + ' 天后发售' : esc(data.releaseDate)",
+        "why": "escaped"
+      },
+      {
+        "h": "18d3d74ba569",
+        "expr": "confidenceHtml",
+        "why": "fragment"
+      },
+      {
+        "h": "69a72bdb74c8",
+        "expr": "ratingBg",
+        "why": "const"
+      },
+      {
+        "h": "cd1d98ed1bc7",
+        "expr": "ratingRowsHtml",
+        "why": "fragment"
+      },
+      {
+        "h": "dc62488c5446",
+        "expr": "verdictRowHtml",
+        "why": "fragment"
+      },
+      {
+        "h": "498ec6c00df0",
+        "expr": "orderedModulesHtml",
+        "why": "fragment"
+      },
+      {
+        "h": "90eddd68a599",
+        "expr": "asyncRowsHtml",
+        "why": "fragment"
+      },
+      {
+        "h": "e18a381784c8",
+        "expr": "reviewsHtml",
+        "why": "fragment"
+      },
+      {
+        "h": "fd4dba9f4ddf",
+        "expr": "cachedAt ? new Date(cachedAt).toLocaleString() : ''",
+        "why": "controlled"
+      },
+      {
+        "h": "252f10c83610",
+        "expr": "f",
+        "why": "escaped"
+      }
+    ],
+    "options/panels/cache-formatters.js": [
+      {
+        "h": "aaf232064610",
+        "expr": "title",
+        "why": "escaped"
+      },
+      {
+        "h": "74284d9dcbcc",
+        "expr": "color",
+        "why": "const"
+      },
+      {
+        "h": "3f14db6ed200",
+        "expr": "bg",
+        "why": "const"
+      },
+      {
+        "h": "1aca80e8b55c",
+        "expr": "label",
+        "why": "const"
+      },
+      {
+        "h": "454349e422f0",
+        "expr": "r",
+        "why": "number"
+      },
+      {
+        "h": "02cee318d680",
+        "expr": "pct",
+        "why": "number"
+      },
+      {
+        "h": "34962d8ba52f",
+        "expr": "formatTime(u.lastCalled)",
+        "why": "controlled"
+      }
+    ],
+    "dashboard/dash-logs.js": [
+      {
+        "h": "2c70e12b7a06",
+        "expr": "key",
+        "why": "const"
+      },
+      {
+        "h": "de7d1b721a1e",
+        "expr": "i",
+        "why": "number"
+      }
+    ],
+    "dashboard/dash-radar.js": [
+      {
+        "h": "4512fe0408d7",
+        "expr": "SIZE",
+        "why": "number"
+      },
+      {
+        "h": "8c32e612bdc2",
+        "expr": "pts",
+        "why": "number"
+      },
+      {
+        "h": "6b23c0d5f35d",
+        "expr": "C",
+        "why": "number"
+      },
+      {
+        "h": "8b85aecf458c",
+        "expr": "axis.label",
+        "why": "const"
+      },
+      {
+        "h": "74284d9dcbcc",
+        "expr": "color",
+        "why": "const"
+      },
+      {
+        "h": "bef636296374",
+        "expr": "RADAR_COLORS[gi % RADAR_COLORS.length]",
+        "why": "const"
+      },
+      {
+        "h": "ba29297b6c4f",
+        "expr": "legend",
+        "why": "fragment"
+      }
+    ],
+    "dashboard/dash-stats.js": [
+      {
+        "h": "d44316f35967",
+        "expr": "PAD.l",
+        "why": "number"
+      },
+      {
+        "h": "4ce3d7c388ca",
+        "expr": "W - PAD.r",
+        "why": "number"
+      },
+      {
+        "h": "fa560ec64695",
+        "expr": "PAD.l - 6",
+        "why": "number"
+      },
+      {
+        "h": "4c94485e0c21",
+        "expr": "v",
+        "why": "number"
+      },
+      {
+        "h": "687471b4897c",
+        "expr": "H - 8",
+        "why": "number"
+      },
+      {
+        "h": "fcb5f40df9be",
+        "expr": "W",
+        "why": "number"
+      },
+      {
+        "h": "44bd7ae60f47",
+        "expr": "H",
+        "why": "number"
+      },
+      {
+        "h": "0f2a693e93e2",
+        "expr": "grid",
+        "why": "fragment"
+      },
+      {
+        "h": "8556ab255963",
+        "expr": "bars",
+        "why": "fragment"
+      },
+      {
+        "h": "38a9c1e72158",
+        "expr": "line",
+        "why": "fragment"
+      },
+      {
+        "h": "dec12f1bb0dc",
+        "expr": "yTicks",
+        "why": "fragment"
+      },
+      {
+        "h": "0b51d36f9a53",
+        "expr": "W - 168",
+        "why": "number"
+      },
+      {
+        "h": "f3c2f0e4d8ea",
+        "expr": "W - 152",
+        "why": "number"
+      },
+      {
+        "h": "9d4ee6c6ea84",
+        "expr": "W - 112",
+        "why": "number"
+      },
+      {
+        "h": "23a0fab7acff",
+        "expr": "W - 96",
+        "why": "number"
+      },
+      {
+        "h": "9fca652afdca",
+        "expr": "W - 52",
+        "why": "number"
+      },
+      {
+        "h": "2a8e8d9f4a2b",
+        "expr": "W - 40",
+        "why": "number"
+      },
+      {
+        "h": "a6b282bb9931",
+        "expr": "W - 36",
+        "why": "number"
+      }
+    ]
+  }
+}

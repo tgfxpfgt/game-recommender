@@ -1,0 +1,83 @@
+// ui-timing-probe.mjs — 冷启动首条消息耗时归因探针（定位「测试连接」首次 ~5s 的来源）
+// Usage: node ui-timing-probe.mjs <repoRoot>
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const [repoRoot] = process.argv.slice(2);
+process.env.E2E_MOCK = '1';
+const require = createRequire(path.join(repoRoot, 'package.json'));
+const { chromium } = require('playwright-core');
+const helpers = await import(pathToFileURL(path.join(repoRoot, 'tests/e2e/helpers.mjs')).href);
+
+const extDir = path.join(repoRoot, 'dist');
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'gr-ui-timing-'));
+const opts = helpers.launchOpts();
+opts.args = opts.args.map((a) => a.split(helpers.EXTENSION_DIR).join(extDir));
+const tLaunch = Date.now();
+const context = await chromium.launchPersistentContext(profile, { ...opts, headless: true });
+let sw = null;
+for (let i = 0; i < 60 && !sw; i++) {
+  sw = context.serviceWorkers().find((w) => /service-worker|background/.test(w.url())) || null;
+  if (!sw) await new Promise((r) => setTimeout(r, 250));
+}
+const swAt = Date.now() - tLaunch;
+const extId = new URL(sw.url()).host;
+
+async function timed(page, label, action, payload) {
+  const t0 = Date.now();
+  const r = await page.evaluate(
+    ([a, p]) =>
+      chrome.runtime
+        .sendMessage(Object.assign({ action: a }, p || {}))
+        .then((v) => (v && typeof v === 'object' ? (v.success === false ? 'fail:' + String(v.error).slice(0, 40) : 'ok') : String(v).slice(0, 30)))
+        .catch((e) => 'THROW ' + String(e).slice(0, 60)),
+    [action, payload]
+  );
+  return { label, ms: Date.now() - t0, r };
+}
+
+const out = { swDetectedAfterMs: swAt, rows: [] };
+const p1 = await context.newPage();
+await p1.goto(`chrome-extension://${extId}/popup/popup.html`);
+out.rows.push(await timed(p1, 'p1 GET_SETTINGS #1', 'GET_SETTINGS'));
+out.rows.push(await timed(p1, 'p1 GET_SETTINGS #2', 'GET_SETTINGS'));
+out.rows.push(await timed(p1, 'p1 GET_DEFAULT_SETTINGS', 'GET_DEFAULT_SETTINGS'));
+out.rows.push(
+  await timed(p1, 'p1 TEST_LLM insecure #1', 'TEST_LLM_CONNECTION', {
+    provider: 'custom',
+    endpoint: 'http://example.com/v1/chat/completions',
+    apiKey: 'k',
+    model: 'm'
+  })
+);
+out.rows.push(
+  await timed(p1, 'p1 TEST_LLM insecure #2', 'TEST_LLM_CONNECTION', {
+    provider: 'custom',
+    endpoint: 'http://example.com/v1/chat/completions',
+    apiKey: 'k',
+    model: 'm'
+  })
+);
+const p2 = await context.newPage();
+await p2.goto(`chrome-extension://${extId}/options/options.html`);
+out.rows.push(
+  await timed(p2, 'p2(options) GET_SETTINGS #1', 'GET_SETTINGS')
+);
+out.rows.push(
+  await timed(p2, 'p2(options) TEST_LLM insecure #1', 'TEST_LLM_CONNECTION', {
+    provider: 'custom',
+    endpoint: 'http://example.com/v1/chat/completions',
+    apiKey: 'k',
+    model: 'm'
+  })
+);
+out.rows.push(await timed(p2, 'p2(options) SAVE_RATING_FILTER_CFG', 'SAVE_RATING_FILTER_CFG', { enabled: false, minRating: 0 }));
+out.rows.push(
+  await timed(p2, 'p2(options) TEST_LLM invalid-payload', 'TEST_LLM_CONNECTION', { provider: 'x' })
+);
+console.log(JSON.stringify(out, null, 1));
+await context.close();
+fs.rmSync(profile, { recursive: true, force: true });

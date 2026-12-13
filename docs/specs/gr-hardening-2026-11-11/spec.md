@@ -132,7 +132,18 @@ failed:true, errorType:'network'}`。
 | `npm run coverage:gate`                                            | 112.3s                                                                        | 170s     | 新增文件行覆盖（跑全量测试 + 覆盖率）                       |
 | `node scripts/test-changed.mjs`（L1 批次 content/background 修复） | 102.5s                                                                        | —        | fast 的「受影响测试」步，5 related + 扫描器套件             |
 | `npm run gate:fast`                                                | 136.5 / 136.7s（两次；当次仅 docs/scripts 变更 → vitest 步跳过、visual 跳过） | 360s     | 组合口径 ≈ 136.7 + 102.5 ≈ 238.9s（含受影响测试的普通批次） |
-| `npm run gate`                                                     | 409.6s                                                                        | 615s     | 全量：vitest 两阶段 + 覆盖率快照 + E2E + visual + 打包      |
+| `npm run gate`                                                     | 409.6s → 789.3s（v14.43.1 重锁，见下）                                       | 1185s    | 全量：vitest 两阶段 + 覆盖率快照 + E2E + visual + 打包      |
+
+**v14.43.1 重锁（2026-12-12 至 12-14，仓库首次完整跑通的全量门）**：`npm run gate` 三次完整实测
+789.3s（首次，冷缓存）/ 752.9s / 731.1s，按首次实测值锁定 → cap 1185s；`e2eMock` 隔离 hyperfine
+3 轮 mean 85.5s（min 84.7s / max 86.3s）→ cap 130s（原 67.2s / 105s）。第三次逐项：全量 vitest
+两阶段 169.8s、缺陷回放全量范围 280.5s（45 条，每条独立起一次 vitest 进程）、覆盖率快照 113.1s、
+E2E 97.7s、coverage:gate 37.7s（本批新增文件面；前两次 37.0s / 37.8s 贴近旧 cap 40s，故按变更面
+实测重校 cap 60s）、visual 14.0s、其余约 20s。增量来源：全量门的缺陷回放固定为全量范围，而
+409.6s 旧基线测于该步为变更面口径（203ms 级）时，从未计入整链。三次复跑稳定（极差 7.6%），
+各步骤均未超自身上限，判定为基线陈旧而非机器负载。
+同批修复：门禁收尾的耗时异常告警改为只与**同模式**历史比较（原实现把 fast 与 full 的缺陷回放耗时
+混比，前两次全量门均误报"约 9.7× 中位数"，第三次起不再误报；变异 `cost-anomaly-cross-mode-median` 兜底）。
 
 **结论（实测，不是估算）**：`gate:fast` 的 136s 里有 112s（82%）是 `coverage:gate`，
 它是日常门禁的唯一成本大头；含受影响测试的普通批次约 4 分钟。

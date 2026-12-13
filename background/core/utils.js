@@ -122,6 +122,59 @@ export function isSafeFetchUrl(url) {
   return true;
 }
 
+// v14.43.1（复审 P3-2）：手动跟随重定向时跨域剥离凭据头。
+// fetch 的原生 follow 模式会在跨源重定向时自动丢弃 Authorization/Cookie；本函数
+// 自 v3.4.1 起改为 redirect:'manual' 逐跳跟随（防 302 → 内网的 SSRF），但每一跳
+// 都原样复用调用方的 headers——LLM 端点（Authorization: Bearer）、ITAD
+//（ITAD-API-Key）一旦被对端 302 到第三方域，密钥就原样发往该域。
+// Cross-origin redirect hops drop credential-bearing headers (parity with the
+// browser's native follow mode, which this manual loop bypasses).
+const SENSITIVE_HEADER_RE = /authorization|cookie|token|secret|api[-_]?key|credential/i;
+
+/**
+ * 同源判定（纯函数）：协议 + 主机 + 端口一致；任一 URL 非法按不同源处理。
+ * / same-origin check; unparsable URLs are treated as cross-origin.
+ * @param {string} a @param {string} b
+ * @returns {boolean}
+ */
+export function isSameOriginUrl(a, b) {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 重定向某一跳的请求头裁剪（纯函数，可单测）。
+ * 同源：原样保留；跨源：剥离凭据类头（Authorization / Cookie / *token* /
+ * *secret* / *api-key* / *credential*），其余头（Accept-Language 等）保留。
+ * 支持 Headers 实例 / 二维数组 / 普通对象三种 HeadersInit。
+ * / Headers for a redirect hop: kept on same origin, credential-bearing
+ * headers removed on cross-origin hops.
+ * @param {HeadersInit|null|undefined} headers
+ * @param {string} from 上一跳 URL / previous hop
+ * @param {string} to 下一跳 URL / next hop
+ * @returns {HeadersInit|null|undefined}
+ */
+export function headersForRedirect(headers, from, to) {
+  if (headers === undefined || headers === null) return headers;
+  if (isSameOriginUrl(from, to)) return headers;
+  /** @type {[string, string][]} */
+  let entries;
+  // globalThis.Headers：Service Worker 全局有 Headers；按属性访问避免把该全局
+  // 加进 background 域的 eslint globals 白名单
+  if (typeof (/** @type {any} */ (globalThis).Headers) === 'function' && headers instanceof globalThis.Headers) {
+    entries = [...headers.entries()];
+  } else if (Array.isArray(headers)) {
+    // 保留项沿用原键名大小写（凭据头匹配本身大小写不敏感——正则 i 标志）
+    entries = headers.map((pair) => [String(pair[0]), String(pair[1])]);
+  } else {
+    entries = Object.entries(/** @type {Record<string, string>} */ (headers)).map(([k, v]) => [k, String(v)]);
+  }
+  return Object.fromEntries(entries.filter(([k]) => !SENSITIVE_HEADER_RE.test(k)));
+}
+
 // 带超时且经过安全校验的 fetch：
 // - options.allowPrivateHosts = true 时跳过私有地址校验（仅用于用户显式配置的
 //   本地 LLM 端点，如 Ollama 的 http://localhost:11434）
@@ -201,6 +254,8 @@ export async function fetchWithTimeout(url, options = {}, timeout = FETCH_DEFAUL
     try {
       resp = await fetch(url, { ...options, redirect: 'manual', signal: controller.signal });
       let hops = 0;
+      // v14.43.1（复审 P3-2）：逐跳裁剪请求头——跨源跳剥离凭据类头（见 headersForRedirect）
+      let hopHeaders = options.headers;
       while (resp.status >= 300 && resp.status < 400 && resp.headers.has('location')) {
         const next = new URL(/** @type {string} */ (resp.headers.get('location')), resp.url).href;
         if (!isSafeFetchUrl(next) && !allowPrivate) {
@@ -209,7 +264,8 @@ export async function fetchWithTimeout(url, options = {}, timeout = FETCH_DEFAUL
         if (++hops > MAX_REDIRECTS) {
           throw new Error('too-many-redirects');
         }
-        resp = await fetch(next, { ...options, redirect: 'manual', signal: controller.signal });
+        hopHeaders = headersForRedirect(hopHeaders, resp.url || String(url), next);
+        resp = await fetch(next, { ...options, headers: hopHeaders, redirect: 'manual', signal: controller.signal });
       }
     } catch (fetchErr) {
       recordOutbound(host, false, Date.now() - t0, 0);

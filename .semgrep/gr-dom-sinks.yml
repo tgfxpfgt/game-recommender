@@ -1,8 +1,21 @@
-# 游戏雷达 Game Radar - DOM sink 自定义规则（v14.33.2，调研落地 C2）
+# 游戏雷达 Game Radar - DOM sink 自定义规则（v14.33.2，调研落地 C2；v14.43.1 增 Preact sink）
 # 发版深度扫描补充配置（playbooks §7 扫描链路）——与 check-dom-sinks.mjs 基线锁分工：
 # 基线锁常态拦截"新增 sink"，本规则供发版时对存量逐条人工定性（提示面更宽，
 # 含动态值注入提示）。规则面向本项目 escapeHtml/escapeAttr 消费纪律（铁律 1）。
+# v15 阶段 3 已全量退役 innerHTML：现行 sink = dangerouslySetInnerHTML（10 处/6 文件），
+# 其模板串插值的机器门禁见 tests/integration/test-integrity-security.mjs（HTML 构建扫描 +
+# scripts/xss-interp-allowlist.json 登记）。
 rules:
+  - id: gr-dangerously-set-inner-html
+    message: >-
+      dangerouslySetInnerHTML（Preact 原始 HTML 注入）——逐点人工定性：__html 的值
+      是否为转义后的 HTML 串（模板插值须逐个核对，登记见 scripts/xss-interp-allowlist.json）。
+    severity: WARNING
+    languages: [javascript, typescript]
+    pattern-either:
+      # 值取任意形态：对象字面量 { __html: … } 或返回该对象的函数调用（如 trustedHtml(…)）
+      - pattern: 'dangerouslySetInnerHTML: $VAL'
+      - pattern: '$PROPS.dangerouslySetInnerHTML = $VAL'
   - id: gr-innerhtml-dynamic-assignment
     message: >-
       innerHTML 赋值（非纯字符串字面量）——逐点人工定性：动态值是否经 escapeHtml/escapeAttr

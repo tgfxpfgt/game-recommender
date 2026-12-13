@@ -1,8 +1,13 @@
 {
-  "_meta": "DOM sink 基线（铁律 1——innerHTML 渐进退役只减不增锁；check-dom-sinks.mjs --write 生成，退役后收紧须人工复核入库）",
-  "generatedOn": "2026-11-21",
-  "total": 1,
+  "_meta": "DOM sink 基线（铁律 1——innerHTML / outerHTML / insertAdjacentHTML / dangerouslySetInnerHTML；基线与实测精确相等：新增即红，退役后须立即 --write 收紧并人工复核入库；check-dom-sinks.mjs 生成）",
+  "generatedOn": "2026-12-04",
+  "total": 10,
   "files": {
-    "shared/preact-globals.js": 1
+    "content/core/status-bar.js": 1,
+    "content/detail/inline-card.js": 1,
+    "content/detail/sidebar.js": 1,
+    "options/panels/cache.js": 5,
+    "dashboard/dash-radar.js": 1,
+    "dashboard/dash-stats.js": 1
   }
 }

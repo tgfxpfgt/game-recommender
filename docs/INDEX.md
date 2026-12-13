@@ -18,16 +18,18 @@
 
 ## 现行知识（docs/）
 
-| 文档                                                                                                 | 作用                                                                                                    |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| [playbooks.md](./playbooks.md)                                                                       | 7 类需求配方（浮窗/管线/设置键/action/存储/词表/发版）                                                  |
-| [KNOWLEDGE.md](./KNOWLEDGE.md)                                                                       | 领域知识与经验沉淀                                                                                      |
-| [architecture.html](./architecture.html)                                                             | 架构图（由 architecture-data.json 渲染）                                                                |
-| [匹配管线-franchise区分策略-2026-10.md](./匹配管线-franchise区分策略-2026-10.md)                     | 标题匹配管线策略                                                                                        |
-| [标题检索AppID-准确率与效率调研-2026-10.md](./标题检索AppID-准确率与效率调研-2026-10.md)             | 检索准确率调研                                                                                          |
-| [检索规则与编码分离-技术调研-2026-10.md](./检索规则与编码分离-技术调研-2026-10.md)                   | 词表/编码分离调研                                                                                       |
-| [skills/](./skills/)                                                                                 | 技能包（neat-freak-person 等）                                                                          |
-| [reports/security-checklist-2026-11-19/REPORT.md](./reports/security-checklist-2026-11-19/REPORT.md) | Chrome 官方安全清单对照审计（v14.33.2——10 项达标 + 新增 DOM sink 基线锁/Semgrep 规则/活规则保鲜三防线） |
+| 文档                                                                                                                 | 作用                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| [playbooks.md](./playbooks.md)                                                                                       | 7 类需求配方（浮窗/管线/设置键/action/存储/词表/发版）                                                  |
+| [KNOWLEDGE.md](./KNOWLEDGE.md)                                                                                       | 领域知识与经验沉淀                                                                                      |
+| [architecture.html](./architecture.html)                                                                             | 架构图（由 architecture-data.json 渲染）                                                                |
+| [匹配管线-franchise区分策略-2026-10.md](./匹配管线-franchise区分策略-2026-10.md)                                     | 标题匹配管线策略                                                                                        |
+| [标题检索AppID-准确率与效率调研-2026-10.md](./标题检索AppID-准确率与效率调研-2026-10.md)                             | 检索准确率调研                                                                                          |
+| [检索规则与编码分离-技术调研-2026-10.md](./检索规则与编码分离-技术调研-2026-10.md)                                   | 词表/编码分离调研                                                                                       |
+| [skills/](./skills/)                                                                                                 | 技能包（neat-freak-person 等）                                                                          |
+| [reports/security-checklist-2026-11-19/REPORT.md](./reports/security-checklist-2026-11-19/REPORT.md)                 | Chrome 官方安全清单对照审计（v14.33.2——10 项达标 + 新增 DOM sink 基线锁/Semgrep 规则/活规则保鲜三防线） |
+| [HANDOVER-2026-11-24.md](./HANDOVER-2026-11-24.md)                                                                   | 移交简报 + §7 复审更正与现状（接手维护先读）                                                            |
+| [reports/GameRecommender-复审报告-v14.43.0-2026-11-24.md](./reports/GameRecommender-复审报告-v14.43.0-2026-11-24.md) | v14.43.0 复审（P0 坏包根因 + 全仓问题清单 + 文末勘误与修复映射）                                        |
 
 ## 归档（docs/reports/archive/）
 

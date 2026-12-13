@@ -5,7 +5,7 @@
 > 五列：模块 / 职责 / 依赖 / 导出 / **不变式**。不变式 = 改动前必须知道、
 > 但从代码里看不出来的约束（顺序依赖、并发假设、幂等要求、单位约定）；
 > 无则 `—`。新增不变式在模块文件头写 `@invariant …`。
-> 模块数 189，其中声明不变式 5。
+> 模块数 190，其中声明不变式 5。
 
 ## adapters/default.js
 
@@ -38,7 +38,7 @@
 | `background/core/constants.js` | 常量与配置 | `data/storage-registry`<br>`shared/fm-keys`<br>`shared/spy-scales` | DB_KEYS<br>PERF_CONFIG<br>STORAGE_CAPS<br>ENDPOINTS<br>DEFAULT_SETTINGS<br>LOG_LEVELS<br>…+22 | — |
 | `background/core/early-message-router.js` | 早期消息路由 | — | attachEarlyMessageRouter | — |
 | `background/core/feature-usage.js` | 功能使用统计（模块分级数据源）/ Feature Usage Meter | `background/core/metrics` | USAGE_KEYS<br>meterUsage<br>meterTrackType | — |
-| `background/core/llm-client.js` | LLM 调用单源（v14.12 B6，报告 B P2-08） | `background/core/utils` | assertRemoteLlmEndpoint<br>callLlm | — |
+| `background/core/llm-client.js` | LLM 调用单源（v14.12 B6，报告 B P2-08） | `background/core/utils` | assertRemoteLlmEndpoint<br>callLlm<br>probeLlmConnection | — |
 | `background/core/mechanisms.js` | 通用机制工厂 | — | withLock<br>withWatchdog<br>debounce<br>createTtlCache<br>withRetry<br>evictOldestByTs | withLock 返回的锁禁止嵌套持有（同一锁链内再取锁 = 自死锁）；同一时刻至多持有一把锁<br>时钟可注入（纯工厂）——模块不得直接 import Logger/Date.now 之外的运行环境依赖，告警出口由调用方注入 |
 | `background/core/message-contract.js` | 消息契约校验 | `background/core/utils` | getRules<br>validateMessage<br>CONTENT_ALLOWED_ACTIONS<br>isTrustedSender | — |
 | `background/core/metrics.js` | 运行指标 | `background/core/session-persist` | warmupMetrics<br>metricInc<br>metricObserve<br>metricsSnapshot<br>trackOpfsWrite<br>resetMetrics | — |
@@ -46,13 +46,13 @@
 | `background/core/rules.js` | 适配规则读取 | `background/core/constants`<br>`background/core/utils`<br>`data/data-store` | getSiteRules<br>getDownloadSites<br>resetRulesCache<br>isValidSiteDomain<br>hasReDoSRisk<br>validateAdapterRules<br>…+9 | — |
 | `background/core/sanitize.js` | 设置密钥净化（v14.11 B3，报告 B/C P1-03） | — | stripSecrets<br>sanitizeUrlText<br>sanitizeLogData | — |
 | `background/core/session-persist.js` | storage.session 持久化辅助 | `background/core/mechanisms` | createSessionPersist | — |
-| `background/core/settings.js` | 设置管理 | `background/core/constants`<br>`background/core/utils`<br>`data/data-store` | deepMergeSettings<br>initStorage<br>getSettings<br>clampNumericSettings<br>saveSettings<br>saveRatingFilterCfg<br>…+1 | — |
+| `background/core/settings.js` | 设置管理 | `background/core/constants`<br>`background/core/utils`<br>`data/data-store` | deepMergeSettings<br>pickKnownSettingsKeys<br>initStorage<br>getSettings<br>clampNumericSettings<br>saveSettings<br>…+2 | — |
 | `background/core/site-scripts.js` | 自定义站点内容脚本动态注册 | `background/core/constants`<br>`background/core/rules` | BUILTIN_DOMAINS<br>SITE_SCRIPT_FILES<br>syncSiteScripts | — |
 | `background/core/tab-game.js` | 当前标签页游戏快照 | `background/core/constants`<br>`background/core/session-persist` | warmupTabGames<br>noteTabGame<br>getTabGame | — |
 | `background/core/title-parser.js` | 游戏标题解析 | `shared/retrieval-vocab` | parseGameTitle<br>cleanGameName<br>pickRegistryEnName<br>generateSearchVariants<br>extractNoiseCandidates | — |
 | `background/core/trends.js` | 行为趋势聚合 | — | aggregateDailyTrends<br>aggregateTrends<br>aggregateFeedback | — |
 | `background/core/types.js` | 核心类型定义 | — | — | — |
-| `background/core/utils.js` | 通用工具 | `background/core/constants`<br>`background/core/outbound-audit` | isPlainObject<br>hasChineseChars<br>hasLatinLetters<br>isSafeFetchUrl<br>fetchWithTimeout<br>regexMatch<br>…+1 | — |
+| `background/core/utils.js` | 通用工具 | `background/core/constants`<br>`background/core/outbound-audit` | isPlainObject<br>hasChineseChars<br>hasLatinLetters<br>isSafeFetchUrl<br>isSameOriginUrl<br>headersForRedirect<br>…+3 | — |
 
 ## background/freegames
 
@@ -71,13 +71,13 @@
 | `background/handlers/cache-manager.js` | @type {any} | `background/core/constants`<br>`background/core/mechanisms`<br>`background/core/rules`<br>`background/core/settings`<br>`background/recommend/engine`<br>`background/sites/search`<br>`background/steam/api`<br>`background/steam/orchestrator-shared`<br>…+12 | handleCleanExpiredCache<br>handleGetGameCacheList<br>handleDeleteGameCacheEntry<br>handleClearGameCache<br>handleRefreshGameCacheEntry<br>cacheManagerHandlers | — |
 | `background/handlers/data-modules.js` | @type {any} | `background/core/constants`<br>`background/core/feature-usage`<br>`background/core/rules`<br>`background/core/sanitize`<br>`background/steam/steam250`<br>`background/storage/backups`<br>`background/storage/logger`<br>`background/storage/reset`<br>…+2 | handleClearData<br>countModuleItems<br>handleGetDataModules<br>handleExportData<br>handleImportData<br>handleCreateBackup<br>…+4 | — |
 | `background/handlers/diag-status.js` | 消息处理：诊断与状态 | `background/core/api-monitor`<br>`background/core/feature-usage`<br>`background/core/metrics`<br>`background/core/outbound-audit`<br>`background/core/session-persist`<br>`background/steam/mismatch-samples`<br>`background/steam/series`<br>`background/steam/steam250`<br>…+4 | handleGetApiStatus<br>handleGetSteam250Rank<br>handleSiteAdapterAlert<br>handleGetSiteHealth<br>handleGetStorageHealth<br>handleLogPerf<br>…+5 | — |
-| `background/handlers/download-sites.js` | 消息处理：下载站 | `background/core/rules`<br>`background/core/settings`<br>`background/core/utils`<br>`background/sites/search`<br>`background/storage/app-stats`<br>`background/storage/diag-trace`<br>`background/storage/download-urls`<br>`background/storage/history`<br>…+3 | handleSearchDownloadSites<br>handleGetDownloadHistory<br>handleTrackDownloadSiteVisit<br>handleRecordDownloadUrlsBatch<br>downloadSitesHandlers | — |
+| `background/handlers/download-sites.js` | 消息处理：下载站 | `background/core/rules`<br>`background/core/settings`<br>`background/core/utils`<br>`background/sites/search`<br>`background/storage/app-stats`<br>`background/storage/diag-trace`<br>`background/storage/download-urls`<br>`background/storage/history`<br>…+4 | handleSearchDownloadSites<br>handleGetDownloadHistory<br>handleTrackDownloadSiteVisit<br>handleRecordDownloadUrlsBatch<br>downloadSitesHandlers | — |
 | `background/handlers/favorites.js` | 消息处理：收藏 | `background/freegames/itad`<br>`background/freegames/manager`<br>`background/storage/favorites` | favoritesHandlers | — |
 | `background/handlers/freegames.js` | 消息处理：限免与 ITAD | `background/freegames/manager` | freegamesHandlers | — |
-| `background/handlers/image-fetch.js` | 消息处理：图片代取 | `background/core/constants`<br>`background/core/settings`<br>`background/core/utils`<br>`shared/msg` | handleFetchImageDataUrl<br>imageFetchHandlers | — |
+| `background/handlers/image-fetch.js` | 消息处理：图片代取 | `background/core/constants`<br>`background/core/settings`<br>`background/core/utils`<br>`shared/msg` | resolveMaxImageKb<br>readBodyWithLimit<br>handleFetchImageDataUrl<br>imageFetchHandlers | — |
 | `background/handlers/logs.js` | 消息处理：运行日志 | `background/core/api-monitor`<br>`background/core/metrics`<br>`background/core/outbound-audit`<br>`background/core/sanitize`<br>`background/core/settings`<br>`background/storage/diag-trace`<br>`background/storage/flush-health`<br>`background/storage/logger`<br>…+2 | logsHandlers | — |
 | `background/handlers/recommend.js` | 消息处理：内置推荐 | `background/core/settings`<br>`background/recommend/engine`<br>`background/storage/app-stats`<br>`background/storage/behavior`<br>`background/storage/logger` | recommendHandlers | — |
-| `background/handlers/settings.js` | 消息处理：设置 | `background/core/constants`<br>`background/core/settings` | settingsHandlers | — |
+| `background/handlers/settings.js` | 消息处理：设置 | `background/core/constants`<br>`background/core/llm-client`<br>`background/core/settings`<br>`shared/msg` | settingsHandlers | — |
 | `background/handlers/stats.js` | @type {any} | `background/core/constants`<br>`background/core/trends`<br>`background/steam/api-search`<br>`background/steam/steam250`<br>`background/storage/behavior`<br>`background/storage/favorites`<br>`background/storage/logger`<br>`background/storage/name-index`<br>…+4 | handleGetStats<br>handleGetTrends<br>handleGetSteamRecommendations<br>searchCachedGames<br>statsHandlers | — |
 | `background/handlers/steam.js` | 消息处理：Steam 查询 | `background/core/api-monitor`<br>`background/core/constants`<br>`background/core/tab-game`<br>`background/core/title-parser`<br>`background/steam/api`<br>`background/steam/api-metacritic`<br>`background/steam/mismatch-samples`<br>`background/steam/orchestrator`<br>…+14 | handleSearchSteam<br>handleRefreshSteamCache<br>handleGetSteamByAppId<br>handleSaveManualMapping<br>handleSetManualPlatform<br>handleSearchSteamCandidates<br>…+6 | — |
 | `background/handlers/track-event.js` | 消息处理：行为追踪 | `background/core/feature-usage`<br>`background/storage/app-stats`<br>`background/storage/behavior`<br>`background/storage/history`<br>`background/storage/logger` | handleTrackEvent<br>handleTrackEventBatch<br>trackEventHandlers | — |
@@ -105,7 +105,7 @@
 
 | 模块 | 职责 | 依赖 | 导出 | 不变式 |
 | --- | --- | --- | --- | --- |
-| `background/sites/search.js` | 下载站搜索 | `background/core/rules`<br>`background/core/title-parser`<br>`background/core/utils`<br>`background/storage/download-urls`<br>`background/storage/logger`<br>`background/storage/search-cache` | calcLinkMatchScore<br>extractDetailMeta<br>searchDownloadSites | — |
+| `background/sites/search.js` | 下载站搜索 | `background/core/rules`<br>`background/core/title-parser`<br>`background/core/utils`<br>`background/storage/download-urls`<br>`background/storage/logger`<br>`background/storage/search-cache`<br>`shared/site-host` | calcLinkMatchScore<br>extractDetailMeta<br>searchDownloadSites | — |
 
 ## background/steam
 
@@ -177,17 +177,17 @@
 
 | 模块 | 职责 | 依赖 | 导出 | 不变式 |
 | --- | --- | --- | --- | --- |
-| `content/adapters/builder.js` | 站点适配器构建 | `content/core/common`<br>`content/core/timeouts` | loadSiteRules<br>isImageAppIdEnabled<br>setScanLimit<br>getScanLimit<br>buildSiteAdapters<br>getAdapter<br>…+8 | — |
+| `content/adapters/builder.js` | 站点适配器构建 | `content/core/common`<br>`content/core/timeouts`<br>`shared/site-host` | loadSiteRules<br>isImageAppIdEnabled<br>setScanLimit<br>getScanLimit<br>buildSiteAdapters<br>getAdapter<br>…+8 | — |
 
 ## content/core
 
 | 模块 | 职责 | 依赖 | 导出 | 不变式 |
 | --- | --- | --- | --- | --- |
-| `content/core/common.js` | 内容脚本公共工具 | `shared/retrieval-vocab` | setTitleCleaningOverride<br>applyTitleCleaningOverride<br>getCurrentDomain<br>escapeHtml<br>escapeAttr<br>formatRelativeTime<br>…+5 | — |
+| `content/core/common.js` | 内容脚本公共工具 | `shared/retrieval-vocab` | setTitleCleaningOverride<br>applyTitleCleaningOverride<br>getCurrentDomain<br>escapeHtml<br>escapeAttr<br>safeHref<br>…+6 | — |
 | `content/core/debug.js` | 调试模块 | `content/core/common`<br>`content/core/status-bar` | DEBUG<br>scheduleDebugUpdate<br>dbg | — |
 | `content/core/floats.js` | 统一浮窗管理器 | — | ZONE<br>applyFloatTheme<br>create<br>remove<br>closeAll | — |
 | `content/core/messages.js` | 内容侧消息路由 | `content/core/page-url` | createMessageRouter | — |
-| `content/core/page-init.js` | 页面检测与功能分发 | `content/core/common`<br>`content/core/page-url`<br>`content/core/timeouts` | initPage | — |
+| `content/core/page-init.js` | 页面检测与功能分发 | `content/core/common`<br>`content/core/page-url`<br>`content/core/timeouts`<br>`shared/site-host` | initPage | — |
 | `content/core/page-url.js` | 页面类型 URL 判定（零依赖纯函数）/ URL-based page kind | — | isDetailPageByUrl<br>isListPageByUrl<br>isHomePageUrl<br>detectPageScope | — |
 | `content/core/preact-mount.js` | 内容侧 Preact 挂载助手 | — | mountView<br>h<br>render<br>Fragment | — |
 | `content/core/status-bar.js` | 工作状态/诊断统一浮窗 | `content/core/floats`<br>`content/core/preact-mount` | showStatus<br>showStats<br>showDebugView<br>setEnabled<br>setDebugMode<br>hide<br>…+1 | — |
@@ -203,14 +203,14 @@
 | `content/detail/detail-templates.js` | 详情页浮窗模板入口 | `content/core/steam-rating-logic`<br>`content/detail/render/inline-html`<br>`content/detail/render/sidebar-html` | steamSidebar<br>steamInlineSection<br>heatLabelFor<br>ratingTextInfo<br>adjustedReputation<br>verdictFor | — |
 | `content/detail/detect-name.js` | 详情页游戏名提取（轻量单点）/ Page game-name detection | `content/core/common`<br>`shared/retrieval-vocab` | detectGameName | — |
 | `content/detail/inline-card.js` | 内嵌 Steam 信息卡 | `content/adapters/builder`<br>`content/core/debug`<br>`content/core/preact-mount`<br>`content/detail/detail-templates` | renderInlineSteamSection | — |
-| `content/detail/qr-unlock.js` | 二维码转链接 | `content/core/debug`<br>`content/core/timeouts` | init | — |
+| `content/detail/qr-unlock.js` | 二维码转链接 | `content/core/common`<br>`content/core/debug`<br>`content/core/timeouts` | init | — |
 | `content/detail/render/inline-html.js` | 内嵌 Steam 信息卡模板 | `content/core/common`<br>`content/core/steam-rating-logic`<br>`content/detail/render/match-confidence-row` | steamInlineSection | — |
 | `content/detail/render/match-confidence-row.js` | 匹配置信度行 | `content/core/common` | renderMatchConfidenceRow | — |
 | `content/detail/render/rating-rows.js` | 评分区块渲染器 | `content/core/common` | renderRatingRows<br>buildSparklineSvg<br>renderVerdictRow | — |
 | `content/detail/render/sidebar-html.js` | Steam 信息栏模板 | `content/core/common`<br>`content/core/steam-rating-logic`<br>`content/detail/render/match-confidence-row`<br>`content/detail/render/rating-rows`<br>`shared/fm-keys` | steamSidebar | — |
 | `content/detail/sidebar-actions.js` | 浮窗回调工厂 | `content/adapters/builder`<br>`content/core/debug`<br>`content/core/timeouts`<br>`content/detail/candidates` | createSteamActions | — |
 | `content/detail/sidebar-rows.js` | 浮窗数据行填充 | `content/core/preact-mount`<br>`content/core/timeouts` | fillItadAndFavorites<br>fillSteam250Info<br>fillSeriesInfo | — |
-| `content/detail/sidebar.js` | Steam 信息浮窗模块（编排壳）/ Steam Info Float (orchestrator) | `content/adapters/builder`<br>`content/core/common`<br>`content/core/debug`<br>`content/core/floats`<br>`content/core/preact-mount`<br>`content/core/status-bar`<br>`content/core/timeouts`<br>`content/detail/candidates`<br>…+5 | createSteamFloat | — |
+| `content/detail/sidebar.js` | Steam 信息浮窗模块（编排壳）/ Steam Info Float (orchestrator) | `content/adapters/builder`<br>`content/core/common`<br>`content/core/debug`<br>`content/core/floats`<br>`content/core/preact-mount`<br>`content/core/status-bar`<br>`content/core/timeouts`<br>`content/detail/candidates`<br>…+6 | createSteamFloat | — |
 | `content/detail/tracking.js` | 下载追踪面板模块 | `content/adapters/builder`<br>`content/core/common`<br>`content/core/debug`<br>`content/core/floats`<br>`content/core/preact-mount`<br>`content/core/status-bar` | injectDownloadSitePanel<br>injectDownloadHistoryPanel<br>steam250AppIdFromUrl<br>steam250NameFromTitle<br>injectSteam250Panel<br>trackSteamTagsUpdate | — |
 
 ## content/list
@@ -224,9 +224,9 @@
 | `content/list/badges/working.js` | 徽章：工作状态域 | `content/list/badges/badge-base`<br>`shared/ui-text` | removeItemFromDom<br>showWorkingBadge<br>removeWorkingBadge<br>updateWorkingBadgesInfo<br>showErrorBadge<br>highlightItem<br>…+1 | — |
 | `content/list/filter-presets.js` | 过滤预设纯逻辑 | — | PRESET_CAP<br>PRESET_NAME_MAX<br>clampPct<br>upsertPreset | — |
 | `content/list/list-batch.js` | 列表页批次调度 | `content/adapters/builder`<br>`content/core/debug`<br>`content/core/status-bar`<br>`content/core/timeouts`<br>`content/list/badges/core`<br>`content/list/list-state`<br>`shared/ui-text` | resolveBatchCapacity<br>maybeFetchNextBatch<br>requestSteamRatings<br>requestRecommendations<br>waitForBatchIdle | — |
-| `content/list/list-page.js` | 列表页模块 | `content/adapters/builder`<br>`content/core/common`<br>`content/core/debug`<br>`content/core/page-url`<br>`content/core/timeouts`<br>`content/list/badges/core`<br>`content/list/list-batch`<br>`content/list/list-state`<br>…+1 | requestRecommendations<br>isDetailPageByUrl<br>isHomePageUrl<br>isListPageByUrl<br>_state<br>_internal<br>…+10 | — |
+| `content/list/list-page.js` | 列表页模块 | `content/adapters/builder`<br>`content/core/common`<br>`content/core/debug`<br>`content/core/page-url`<br>`content/core/timeouts`<br>`content/list/badges/core`<br>`content/list/list-batch`<br>`content/list/list-state`<br>…+2 | requestRecommendations<br>isDetailPageByUrl<br>isHomePageUrl<br>isListPageByUrl<br>_state<br>_internal<br>…+10 | — |
 | `content/list/list-state.js` | 列表页共享状态容器 | `content/adapters/builder`<br>`content/core/debug`<br>`content/core/status-bar`<br>`content/list/badges/core`<br>`shared/ui-text` | formatQueueStatusText<br>_state<br>ratingFilterPass<br>applyRatingsResponse<br>finishRatings<br>sortItemsByRating<br>…+4 | — |
-| `content/list/xdgrid-layout.js` | 列表布局引擎 | `content/adapters/builder`<br>`content/core/common`<br>`content/core/debug` | STORE_KEY<br>DEFAULTS<br>MIN_ITEMS<br>clampInt<br>computeContainerStyle<br>migrateLegacy<br>…+7 | — |
+| `content/list/xdgrid-layout.js` | 列表布局引擎 | `content/adapters/builder`<br>`content/core/common`<br>`content/core/debug`<br>`shared/site-host` | STORE_KEY<br>DEFAULTS<br>MIN_ITEMS<br>clampInt<br>computeContainerStyle<br>migrateLegacy<br>…+7 | — |
 | `content/list/xdgrid-panel.js` | 列表工具面板 | `content/adapters/builder`<br>`content/core/debug`<br>`content/core/preact-mount`<br>`content/list/filter-presets`<br>`content/list/list-state`<br>`content/list/xdgrid-layout` | buildUI | — |
 | `content/list/xdgrid.js` | 下载站列表布局定制（装配壳）/ Grid Customizer (shell) | `content/adapters/builder`<br>`content/core/common`<br>`content/core/debug`<br>`content/list/xdgrid-layout`<br>`content/list/xdgrid-panel` | init<br>computeContainerStyle<br>migrateLegacy<br>commonAncestor<br>isXdgameFallback | — |
 
@@ -436,7 +436,7 @@
 
 | 模块 | 职责 | 依赖 | 导出 | 不变式 |
 | --- | --- | --- | --- | --- |
-| `shared/platform-detect.js` | 非 PC 平台识别（v14.10.0，用户需求：主机/模拟器条目） | — | detectPlatform<br>specificPlatformTag<br>detectOffSteamPlatform<br>trimPlatformTokens<br>MANUAL_PLATFORM_OPTIONS<br>MANUAL_PLATFORM_BRANDS<br>…+2 | — |
+| `shared/platform-detect.js` | 非 PC 平台识别（v14.10.0，用户需求：主机/模拟器条目） | — | detectPlatform<br>specificPlatformTag<br>describePlatform<br>platformBadgeFields<br>detectOffSteamPlatform<br>trimPlatformTokens<br>…+4 | — |
 
 ## shared/preact-globals.js
 
@@ -455,6 +455,12 @@
 | 模块 | 职责 | 依赖 | 导出 | 不变式 |
 | --- | --- | --- | --- | --- |
 | `shared/settings-utils.js` | 设置深路径工具 | — | — | — |
+
+## shared/site-host.js
+
+| 模块 | 职责 | 依赖 | 导出 | 不变式 |
+| --- | --- | --- | --- | --- |
+| `shared/site-host.js` | 主机名 ↔ 站点域名匹配单源 | — | hostMatchesSite<br>hostMatchesAny | — |
 
 ## shared/spy-scales.js
 

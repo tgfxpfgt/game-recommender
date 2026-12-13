@@ -45,8 +45,9 @@ import {
   detectOffSteamPlatform,
   trimPlatformTokens,
   extractEnNameSegment,
-  specificPlatformTag
-} from '../../shared/platform-detect.js'; // v14.10.0：非 PC 平台识别；v14.17.0：EN 段剥离；v14.19.0：EN 段提取单源；v14.28.7：置信度平台判定；v14.43.0：具体机型文案
+  describePlatform,
+  platformBadgeFields
+} from '../../shared/platform-detect.js'; // v14.10.0：非 PC 平台识别；v14.17.0：EN 段剥离；v14.19.0：EN 段提取单源；v14.28.7：置信度平台判定；v14.43.0：具体机型文案；v14.43.1：大类/徽章文案三元组单源
 import { fetchMetacriticDetails } from './api-metacritic.js'; // v14.10.0：主机/模拟器条目评分源；v14.42.5：详情级抓取（媒体分+用户分）
 import { getManualPlatform } from '../storage/manual-platforms.js'; // v14.19.0：手动主机机型映射
 import { cjkBigramDice, nameMatchesSearch } from './api-search.js'; // v14.8.2：探针候选校验
@@ -163,12 +164,12 @@ export async function getSteamRatingsFromCacheOnly(gameName, options = {}) {
       return {
         mcScore: manual0.mcScore,
         mcName: manual0.mcName,
-        platformTag: manual0.tag,
+        ...platformBadgeFields(manual0), // v14.43.1：platformKind + platformTag 单源
         appId: null,
         name: gameName
       };
     }
-    return { platformOnly: true, platformTag: manual0.tag, appId: null, name: gameName };
+    return { platformOnly: true, ...platformBadgeFields(manual0), appId: null, name: gameName };
   }
   // v14.28.6 R4-B：首波必须做**标题级**平台预检（此前仅在分类页提示词存在时
   // 才判模拟器）——主机独占标题若被 URL/名称索引钉住一个无关 Steam appId，
@@ -178,12 +179,13 @@ export async function getSteamRatingsFromCacheOnly(gameName, options = {}) {
   // Wave 1 must run a title-level platform pre-check: a console-only title pinned
   // to an unrelated Steam appId would otherwise return a wrong badge as final.
   const hint0 = typeof options.platformHint === 'string' ? options.platformHint.trim() : '';
-  const plat0 = detectPlatform(hint0 ? `${gameName}|${hint0}` : gameName);
+  const title0 = hint0 ? `${gameName}|${hint0}` : gameName;
+  const plat0 = detectPlatform(title0);
   if (plat0.kind === 'emulator') {
     return {
       platformOnly: true,
-      // v14.43.0：标题机型标记优先（"switch模拟器"→NS），无则原大类标签
-      platformTag: specificPlatformTag(hint0 ? `${gameName}|${hint0}` : gameName) || plat0.tag,
+      // v14.43.1：大类 + 徽章文案三元组单源（标题机型标记优先，"switch模拟器"→NS）
+      ...platformBadgeFields(describePlatform(title0, null, plat0)),
       appId: null,
       name: gameName
     };
@@ -290,7 +292,13 @@ async function phasePlatform(gameName, /** @type {RatingOptions} */ options) {
   const manual = await getManualPlatform(gameName);
   if (manual) {
     if (manual.kind === 'console' && manual.mcScore != null) {
-      return { mcScore: manual.mcScore, mcName: manual.mcName, platformTag: manual.tag, appId: null, name: gameName };
+      return {
+        mcScore: manual.mcScore,
+        mcName: manual.mcName,
+        ...platformBadgeFields(manual), // v14.43.1：platformKind + platformTag 单源
+        appId: null,
+        name: gameName
+      };
     }
     if (manual.kind === 'console') {
       const enSegManual = trimPlatformTokens(extractEnNameSegment(manual.mcName || gameName));
@@ -300,11 +308,17 @@ async function phasePlatform(gameName, /** @type {RatingOptions} */ options) {
           .then((d) => (d ? d.metascore : null))
           .catch(() => null);
         if (mcRetry != null) {
-          return { mcScore: mcRetry, mcName: enSegManual, platformTag: manual.tag, appId: null, name: gameName };
+          return {
+            mcScore: mcRetry,
+            mcName: enSegManual,
+            ...platformBadgeFields(manual), // v14.43.1：同上
+            appId: null,
+            name: gameName
+          };
         }
       }
     }
-    return { platformOnly: true, platformTag: manual.tag, appId: null, name: gameName };
+    return { platformOnly: true, ...platformBadgeFields(manual), appId: null, name: gameName };
   }
   // v14.18.0（两站真实页面实证）：分类页平台提示——咸鱼单机"模拟器版"/
   // XDGAME"模拟器整合"分类页的条目标题**不含**任何平台标记（标签在标题外
@@ -312,7 +326,8 @@ async function phasePlatform(gameName, /** @type {RatingOptions} */ options) {
   // （URL 模式 → 提示词）随批次注入，此处拼接为附加段参与识别（PC 守卫
   // 仍优先——标题带 steam/pc 段的双平台条目不被提示词带偏）。
   const hint = typeof options.platformHint === 'string' ? options.platformHint.trim() : '';
-  const plat = detectPlatform(hint ? `${gameName}|${hint}` : gameName);
+  const title = hint ? `${gameName}|${hint}` : gameName;
+  const plat = detectPlatform(title);
   if (plat.kind === 'pc') return null;
   // v14.42.3（用户裁决）：模拟器条目同样接 MC 兜底——与主机共用下方路径
   //（deriveMetacriticSlug 精确 slug 匹配、mcBudget 有界、miss 如实落平台
@@ -332,20 +347,21 @@ async function phasePlatform(gameName, /** @type {RatingOptions} */ options) {
   }
   if (mcDetails && mcDetails.metascore != null) {
     // v14.43.0：具体平台（标题标记 → MC 平台列表兜底）+ 发售日期透出（4 徽章组）
-    const tag = specificPlatformTag(hint ? `${gameName}|${hint}` : gameName, mcDetails.platforms) || plat.tag;
+    // v14.43.1：大类/徽章文案三元组单源（标题无机型标记时回落 MC 平台列表）
+    const described = describePlatform(title, mcDetails.platforms, plat);
     return {
       mcScore: mcDetails.metascore,
       mcUserScore: mcDetails.userScore,
       mcName: enSeg,
       mcReleaseDate: mcDetails.releaseDate || '',
-      platformTag: tag,
+      ...platformBadgeFields(described),
       appId: null,
       name: gameName
     };
   }
   return {
     platformOnly: true,
-    platformTag: specificPlatformTag(hint ? `${gameName}|${hint}` : gameName) || plat.tag,
+    ...platformBadgeFields(describePlatform(title, null, plat)),
     appId: null,
     name: gameName
   };

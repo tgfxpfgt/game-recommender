@@ -5,9 +5,18 @@
  * 滑块的窄化持久化（SAVE_RATING_FILTER_CFG）。
  * Moved from handlers.js (B10): settings get/save/reset and the narrow
  * rating-filter persistence.
+ *
+ * v14.43.1（复审 P3-3）：新增 TEST_LLM_CONNECTION——设置页"测试连接"改走
+ * 后台（此前页面裸 fetch：无超时、绕过远程端点 https/非私有地址准入）。
+ * Only reachable from extension pages (not in CONTENT_ALLOWED_ACTIONS).
  */
-import { DEFAULT_SETTINGS } from '../core/constants.js';
+import { DEFAULT_SETTINGS, PERF_CONFIG } from '../core/constants.js';
 import { getSettings, saveSettings, saveRatingFilterCfg } from '../core/settings.js'; // v10.9：窄化过滤持久化
+import { probeLlmConnection } from '../core/llm-client.js';
+import '../../shared/msg.js'; // v14.0.0：统一错误归一（classic IIFE 挂 __GR_MSG__，无具名导出）
+
+// v14.0.0：用户可见 error 字段统一走 toUserMessage（去 "Error: " 前缀/翻译超时）
+const { toUserMessage } = /** @type {any} */ (globalThis).__GR_MSG__;
 
 async function handleGetSettings() {
   return { settings: await getSettings() };
@@ -34,11 +43,36 @@ async function handleGetDefaultSettings() {
   return { defaults: DEFAULT_SETTINGS };
 }
 
+/**
+ * v14.43.1：LLM 连接测试（探测在 core/llm-client 单源；超时 = 真实推理同一键）。
+ * 失败归一为 {success:false, error}——页面据 error 文案直显（含准入拒绝原因
+ * "远程 LLM 端点必须使用 https" 等，此前页面裸 fetch 不会给出这类提示）。
+ * / LLM connection probe; failures are normalized for display.
+ * @param {import('../core/types.js').MessagePayload} message
+ */
+async function handleTestLlmConnection(message) {
+  try {
+    const r = await probeLlmConnection(
+      {
+        provider: String((message && message.provider) || ''),
+        endpoint: String((message && message.endpoint) || ''),
+        apiKey: message && message.apiKey ? String(message.apiKey) : '',
+        model: String((message && message.model) || '')
+      },
+      PERF_CONFIG.fetchTimeoutLlmMs
+    );
+    return { success: true, ...r };
+  } catch (e) {
+    return { success: false, error: toUserMessage(e) };
+  }
+}
+
 // v14 B10：领域 handler 段（action → handler 单处声明，handlers.js 聚合展开）
 export const settingsHandlers = {
   GET_SETTINGS: handleGetSettings,
   SAVE_SETTINGS: handleSaveSettings,
   RESET_SETTINGS: handleResetSettings,
   GET_DEFAULT_SETTINGS: handleGetDefaultSettings, // v14.1.0：单条恢复默认数据源
-  SAVE_RATING_FILTER_CFG: (/** @type {Record<string, any>} */ m) => saveRatingFilterCfg(m.enabled, m.minRating) // v10.9：xdgrid 过滤滑块
+  SAVE_RATING_FILTER_CFG: (/** @type {Record<string, any>} */ m) => saveRatingFilterCfg(m.enabled, m.minRating), // v10.9：xdgrid 过滤滑块
+  TEST_LLM_CONNECTION: handleTestLlmConnection // v14.43.1：设置页"测试连接"走后台
 };

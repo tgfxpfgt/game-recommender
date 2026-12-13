@@ -93,14 +93,18 @@ export function recordStepCost(mode, step, ms, code, filePath = HISTORY_PATH) {
 }
 
 /**
- * gate 收尾汇总：对本次各步骤打印 ⚠️ 开销异常（与近期干净运行的中位数比）。
+ * gate 收尾汇总：对本次各步骤打印 ⚠️ 开销异常（与近期**同模式**干净运行的中位数比）。
  * @param {string} mode 'fast' | 'full'
  * @param {Array<{step: string, ms: number, code: number}>} currentRuns 本次运行的步骤记录
  * @param {Set<string>} [skipSteps] 不参与异常判定的变口径步骤（如 fast 的 vitest 受影响选择——耗时随变更面变化，历史中位数无语义）
  * @param {string} [filePath]
  */
 export function reportCostAnomalies(mode, currentRuns, skipSteps = new Set(), filePath = HISTORY_PATH) {
-  const history = readCostHistory(filePath);
+  // v14.43.1：历史只取**同门禁模式**的记录——同一步骤名在 fast / full 两种模式下口径
+  // 不同（缺陷回放：fast 按变更面 0.2–15s，全量门固定全量范围 45 条约 5 分钟），跨模式
+  // 混比会让每次全量门都对它误报「9.7× 中位数」（本机两次全量门实证）。
+  // Compare against same-mode history only: fast and full scopes differ per step.
+  const history = readCostHistory(filePath).filter((e) => e.mode === mode);
   if (history.length === 0) return; // 首次运行无基线
   const lines = [];
   for (const run of currentRuns) {

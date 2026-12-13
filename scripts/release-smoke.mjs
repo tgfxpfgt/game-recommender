@@ -2,19 +2,21 @@
  * 游戏雷达 Game Radar - 发布产物一致性门禁 / Release artifact consistency gate
  *
  * v14.15.0（功能建议报告 O4 执行期替位项）：版本号纪律（每次改动 bump
- * manifest/package/README/welcome 四处，v14.14.1 起油猴脚本为第 5 落点）此前
- * 全靠人工核对——v14.6.3 曾漏 README 条目。本脚本机器化四处同步断言：
+ * manifest/package/CHANGELOG/welcome 四处，v14.14.1 起油猴脚本为第 5 落点）此前
+ * 全靠人工核对——v14.6.3 曾漏 README 条目（版本流水当时还在 README）。本脚本
+ * 机器化四处同步断言：
  *   ① manifest.version == package.json.version
- *   ② README 更新日志头条版本 == manifest.version
+ *   ② CHANGELOG.md 头条版本 == manifest.version（v14.28.0 起版本流水自 README 拆出）
  *   ③ welcome/changelog.js 头条版本 == manifest.version
  *   ④ 油猴 @version == 脚本内 SCRIPT_VERSION（内部一致）且 ≤ manifest.version
- *   ⑤ release zip 存在且含 manifest/service-worker、无 node_modules/tests 泄漏
+ *   ⑤ release zip 存在且**逐字节等于 dist/**（根部含 manifest/SW/tracker，
+ *      无源码树标记；v14.43.1 起由 scripts/zip.mjs 读回校验）
  * Run: node scripts/release-smoke.mjs（发版流程 package 之后；CI release-smoke job 同源调用）
  */
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listZipEntries } from './zip-entries.mjs';
+import { verifyZipMatchesDir } from './zip.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const errors = [];
@@ -81,20 +83,18 @@ if (!existsSync(userscriptPath)) {
 }
 
 // ⑤ release zip（存在时校验内容；package 之前运行则跳过并提示）
+// v14.43.1（P0 修复）：此前只查"含 manifest/SW + 无 node_modules/tests"——
+// v14.39.0 公开包装的是源码树（本就不含 tests/node_modules），恰好全过。
+// 现改为 **zip 逐字节等于 dist/**（发布包唯一来源）：必需文件在根部、无源码树
+// 标记、条目集与每个条目内容均与 dist 一致（实现单源 scripts/zip.mjs）。
+// The release zip must mirror dist/ byte-for-byte (single source: zip.mjs).
 const zipPath = path.join(ROOT, `release/game-recommender-v${ver}.zip`);
 if (!existsSync(zipPath)) {
   console.log(`ℹ️ 未找到 ${path.basename(zipPath)}——跳过 zip 校验（发版流程 npm run package 后重跑本脚本）`);
 } else {
-  // P2-13：原 `unzip -l` 依赖外部命令（Windows 默认无 unzip → 发版门禁在本机
-  // 必红）。改纯 JS 读 zip central directory（scripts/zip-entries.mjs），零依赖
-  // 跨平台。路径统一正斜杠后断言（Windows 打包可能写反斜杠）。
-  const names = listZipEntries(readFileSync(zipPath)).map((n) => n.split('\\').join('/').replace(/^\.\//, ''));
-  const has = (target) => names.some((n) => n === target || n.endsWith('/' + target));
-  if (!has('manifest.json')) errors.push('zip 缺 manifest.json');
-  if (!has('background/service-worker.js')) errors.push('zip 缺 service-worker');
-  if (names.some((n) => n.startsWith('node_modules/') || n.startsWith('tests/'))) {
-    errors.push('zip 泄漏 node_modules/tests');
-  }
+  const { errors: zipErrors, names } = verifyZipMatchesDir(readFileSync(zipPath), path.join(ROOT, 'dist'));
+  errors.push(...zipErrors);
+  if (zipErrors.length === 0) console.log(`✓ release zip 与 dist 逐字节一致（${names.length} 个条目）`);
 }
 
 /** 单调 minor 序号（major*1000+minor），用于油猴移植基线差距 / minor index */
@@ -119,4 +119,6 @@ if (errors.length > 0) {
   for (const e of errors) console.error('  - ' + e);
   process.exit(1);
 }
-console.log(`✅ 发布产物一致性通过：manifest=${ver}（package/README/welcome/油猴 四处同步）`);
+console.log(
+  `✅ 发布产物一致性通过：manifest=${ver}（manifest/package/CHANGELOG.md/welcome 四处同步 + 油猴 @version ≤ manifest）`
+);

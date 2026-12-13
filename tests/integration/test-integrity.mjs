@@ -850,3 +850,37 @@ test('welcome.js：ensureWlPreact 定义行须先于首次调用行（TDZ 行序
   expect(firstCall).toBeGreaterThan(-1);
   expect(defLine, 'ensureWlPreact 定义须先于首次调用（TDZ 行序）').toBeLessThan(firstCall);
 });
+
+// ============ v14.43.1（复审 P3-3）：扩展页零裸 fetch（出站一律走后台 action） ============
+// 放回案例：options 设置页"测试 LLM 连接"页面裸 fetch——无超时（端点挂起则
+// "测试中..."永驻）且绕过远程端点 https/非私有地址准入（Bearer 密钥可发往 http/
+// 内网地址）。v14.2.0 已把 ITAD Key 测试改走后台 TEST_ITAD_KEY，本用例把该口径
+// 固化为全页面层不变量：popup/options/dashboard/hub/freegames/welcome/sidepanel
+// 的 .js/.mjs 不得出现 fetch( 调用（出站单源 = background/core/utils.js
+// fetchWithTimeout：SSRF 校验/限速/审计/超时）。
+test('扩展页面层零裸 fetch（出站一律经后台 action，v14.43.1）', () => {
+  /** @param {string} dir @returns {string[]} */
+  const walk = (dir) =>
+    fs.readdirSync(dir).flatMap((name) => {
+      const full = path.join(dir, name);
+      if (fs.statSync(full).isDirectory()) return walk(full);
+      return /\.(m?js)$/.test(name) ? [full] : [];
+    });
+  const offenders = [];
+  let scanned = 0;
+  for (const d of ['popup', 'options', 'dashboard', 'hub', 'freegames', 'welcome', 'sidepanel']) {
+    const dir = path.join(ROOT, d);
+    if (!fs.existsSync(dir)) continue;
+    for (const f of walk(dir)) {
+      scanned++;
+      fs.readFileSync(f, 'utf-8')
+        .split('\n')
+        .forEach((ln, i) => {
+          if (/^\s*(\/\/|\*)/.test(ln)) return; // 注释行不计
+          if (/\bfetch\s*\(/.test(ln)) offenders.push(`${path.relative(ROOT, f)}:${i + 1}: ${ln.trim().slice(0, 100)}`);
+        });
+    }
+  }
+  expect(scanned, '页面层应扫描到文件（结构哨兵）').toBeGreaterThan(30);
+  expect(offenders, '页面层裸 fetch（须改走后台 action → fetchWithTimeout）:\n  ' + offenders.join('\n  ')).toEqual([]);
+});

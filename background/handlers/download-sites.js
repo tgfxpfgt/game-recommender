@@ -9,6 +9,7 @@ import { setUrlAppIdArbitrated } from '../storage/url-index.js'; // v7.0.2：列
 import { gameKeyOf } from '../storage/diag-trace.js'; // v14.29.0：标题哈希（同站冲突豁免判定）
 import { Logger } from '../storage/logger.js';
 import { getGameRegistryEntry } from '../storage/registry.js';
+import { hostMatchesSite } from '../../shared/site-host.js'; // v14.43.1：站点归属单源
 
 /**
  * 游戏雷达 Game Radar - 消息处理：下载站 / Download-Site Handlers
@@ -133,10 +134,11 @@ async function inferSite(domain) {
   try {
     const rules = await getSiteRules();
     for (const r of (rules && rules.sites) || []) {
+      // v14.43.1（F4）：相等或子域、标签边界严格（此前 includes 子串匹配）
       if (
         r &&
         Array.isArray(r.domains) &&
-        r.domains.some((/** @type {string} */ d) => typeof d === 'string' && d && domain.includes(d))
+        r.domains.some((/** @type {string} */ d) => typeof d === 'string' && hostMatchesSite(domain, d))
       ) {
         return { key: r.key, name: r.displayName || r.name || r.key };
       }

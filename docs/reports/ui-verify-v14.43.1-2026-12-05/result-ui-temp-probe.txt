@@ -1,0 +1,11 @@
+{
+ "ok": true,
+ "sliders": 14,
+ "mismatches": [],
+ "llmTemp": {
+  "range": "30",
+  "input": "30",
+  "label": "0.3"
+ }
+}
+

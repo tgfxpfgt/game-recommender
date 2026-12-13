@@ -1,0 +1,268 @@
+// ui-verify-llm.mjs — options「测试连接」真机点击探针（v14.43.1 P3-3：探测走后台 TEST_LLM_CONNECTION）
+// Usage: node ui-verify-llm.mjs <repoRoot> <outDir>
+// Prints one JSON object; exit 0 only when every assertion passes.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const [repoRoot, outDir] = process.argv.slice(2);
+if (!repoRoot || !outDir) {
+  console.log(JSON.stringify({ error: 'usage: node ui-verify-llm.mjs <repoRoot> <outDir>' }));
+  process.exit(2);
+}
+fs.mkdirSync(outDir, { recursive: true });
+process.env.E2E_MOCK = '1';
+const require = createRequire(path.join(repoRoot, 'package.json'));
+const { chromium } = require('playwright-core');
+const helpers = await import(pathToFileURL(path.join(repoRoot, 'tests/e2e/helpers.mjs')).href);
+
+function withTimeout(p, ms, label) {
+  let t;
+  const timeout = new Promise((r) => (t = setTimeout(() => r({ __timeout: label, ms }), ms)));
+  return Promise.race([p, timeout]).finally(() => clearTimeout(t));
+}
+const isTimeout = (v) => !!(v && v.__timeout);
+
+async function waitServiceWorker(context, ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const sw = context.serviceWorkers().find((w) => /service-worker|background/.test(w.url()));
+    if (sw) return new URL(sw.url()).host;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return null;
+}
+
+async function boot(extDir) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'gr-ui-llm-'));
+  const opts = helpers.launchOpts();
+  opts.args = opts.args.map((a) => a.split(helpers.EXTENSION_DIR).join(extDir));
+  const context = await chromium.launchPersistentContext(profile, {
+    ...opts,
+    headless: true,
+    viewport: { width: 1280, height: 900 }
+  });
+  const extId = await waitServiceWorker(context, 30000);
+  if (!extId) throw new Error('30s 内未见扩展 Service Worker');
+  return { context, profile, extId };
+}
+
+/** 在 options 页上走一遍「测试连接」：返回 { text, cls, elapsedMs, permCalls } */
+async function clickProbe(extId, fields, waitMs = 35000) {
+  const page = await globalThis.__ctx.newPage();
+  try {
+    await page.goto(`chrome-extension://${extId}/options/options.html`, { timeout: 20000 });
+    await withTimeout(page.waitForSelector('#testLLM', { state: 'attached', timeout: 15000 }), 20000, 'wait#testLLM');
+    // 页内时间线：权限申请 / 点击事件 / 结果文案变更 / 消息往返（headless 无弹窗 UI——
+    // 权限申请后挂起即环境限制）。时间线把「产品页内耗时」与「自动化点击/轮询耗时」分开。
+    await page.evaluate(() => {
+      const t0 = performance.now();
+      const at = () => Math.round(performance.now() - t0);
+      window.__permCalls = [];
+      window.__tl = [];
+      const orig = chrome.permissions.request.bind(chrome.permissions);
+      chrome.permissions.request = (req) => {
+        const rec = { req: JSON.stringify(req), state: 'pending', at: at() };
+        window.__permCalls.push(rec);
+        window.__tl.push(`${rec.at}ms perm-request:${JSON.stringify(req.origins)}`);
+        return orig(req).then(
+          (v) => ((rec.state = `resolved:${v}`), window.__tl.push(`${at()}ms perm-resolved:${v}`), v),
+          (e) => (
+            (rec.state = `rejected:${String(e)}`),
+            window.__tl.push(`${at()}ms perm-rejected:${String(e).slice(0, 60)}`),
+            Promise.reject(e)
+          )
+        );
+      };
+      document.addEventListener('click', (e) => window.__tl.push(`${at()}ms click:${(/** @type {HTMLElement} */ (e.target)).id || ''}`), true);
+      new MutationObserver(() => {
+        const el = document.getElementById('llmTestResult');
+        window.__tl.push(`${at()}ms text="${String(el.textContent).slice(0, 24)}"`);
+      }).observe(document.getElementById('llmTestResult'), { childList: true, characterData: true, subtree: true });
+      const os = chrome.runtime.sendMessage.bind(chrome.runtime);
+      chrome.runtime.sendMessage = (msg) => {
+        const a = msg && msg.action;
+        if (a === 'TEST_LLM_CONNECTION') window.__tl.push(`${at()}ms send:${a}`);
+        return os(msg).then(
+          (v) => (a === 'TEST_LLM_CONNECTION' && window.__tl.push(`${at()}ms recv:${a}`), v),
+          (e) => (a === 'TEST_LLM_CONNECTION' && window.__tl.push(`${at()}ms err:${a}`), Promise.reject(e))
+        );
+      };
+    });
+    // LLM 区块位于「推荐」面板（默认不激活）——先切面板
+    await page.click('.gr-nav-item[data-panel="recommend"]', { timeout: 10000 });
+    await page.waitForTimeout(200);
+    // 开关型 checkbox 视觉隐藏（gr-slider-ui 覆盖）——走 DOM click 触发 change
+    if (!(await page.isChecked('#useLLM'))) {
+      await page.evaluate(() => document.getElementById('useLLM').click());
+    }
+    await page.waitForTimeout(300);
+    const display = await page.evaluate(() => getComputedStyle(document.getElementById('llmSettings')).display);
+    await page.selectOption('#llmProvider', fields.provider);
+    await page.fill('#llmEndpoint', fields.endpoint);
+    if (fields.apiKey) await page.fill('#llmApiKey', fields.apiKey);
+    if (fields.model) await page.fill('#llmModel', fields.model);
+    const values = await page.evaluate(() => ({
+      provider: document.getElementById('llmProvider').value,
+      endpoint: document.getElementById('llmEndpoint').value,
+      apiKeyLen: document.getElementById('llmApiKey').value.length,
+      model: document.getElementById('llmModel').value
+    }));
+    await page.evaluate(() => document.getElementById('testLLM').scrollIntoView({ block: 'center' }));
+    await page.waitForTimeout(150);
+    // 真实鼠标点击（CDP 派发 = 可信用户手势，权限申请需要）；按中心坐标点击，
+    // 不走 locator.click 的可操作性等待（防抖自动保存触发的重渲染会让其重试，耗时被误计为产品延迟）
+    const box = await page.evaluate(() => {
+      const r = document.getElementById('testLLM').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    const nBefore = await page.evaluate(() => window.__permCalls.length);
+    const t0 = Date.now();
+    await page.mouse.click(box.x, box.y);
+    let text = '';
+    let cls = '';
+    for (let i = 0; i < waitMs / 500; i++) {
+      await page.waitForTimeout(500);
+      const st = await page.evaluate(() => {
+        const el = document.getElementById('llmTestResult');
+        return { text: el ? el.textContent : '', cls: el ? el.className : '' };
+      });
+      text = st.text;
+      cls = st.cls;
+      if (text && text !== '测试中...') break;
+    }
+    await page
+      .locator('#llmSettings')
+      .screenshot({ path: path.join(outDir, fields.shot) })
+      .catch(() => {});
+    const permCalls = await page.evaluate(() => window.__permCalls);
+    const timeline = await page.evaluate(() => window.__tl);
+    // 页内耗时 = 点击事件 → 结果文案（不含自动化点击/轮询开销）
+    const clickAt = timeline.find((l) => /ms click:testLLM$/.test(l));
+    const resultAt = timeline.filter((l) => /ms text="/.test(l)).pop();
+    const inPageMs =
+      clickAt && resultAt && !/测试中/.test(resultAt)
+        ? Number(resultAt.split('ms')[0]) - Number(clickAt.split('ms')[0])
+        : null;
+    // 点击前（切提供商/端点失焦之外的预设路径）与点击路径的申请分开归因
+    return {
+      display,
+      values,
+      text,
+      cls,
+      elapsedMs: Date.now() - t0,
+      inPageMs,
+      timeline,
+      preClick: permCalls.slice(0, nBefore),
+      clickCalls: permCalls.slice(nBefore)
+    };
+  } finally {
+    await page.close().catch(() => {});
+  }
+}
+
+const results = [];
+const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail: String(detail).slice(0, 500) });
+
+// ---- 1. 真实 dist：非本地端点（不触发权限弹窗）----
+{
+  const b = await boot(path.join(repoRoot, 'dist'));
+  globalThis.__ctx = b.context;
+  try {
+    const r1 = await clickProbe(
+      b.extId,
+      {
+        provider: 'custom',
+        endpoint: 'http://example.com/v1/chat/completions',
+        apiKey: 'k',
+        model: 'm',
+        shot: 'ui-llm-probe-insecure.png'
+      }
+    );
+    check('LLM 面板已展开（useLLM 勾选后 display=block）', r1.display === 'block', `display=${r1.display}`);
+    check('表单取值与填写一致', r1.values.provider === 'custom' && r1.values.endpoint === 'http://example.com/v1/chat/completions', JSON.stringify(r1.values));
+    check('非 https 远程端点：结果已返回', !!r1.text && r1.text !== '测试中...', `页内(点击→结果)=${r1.inPageMs}ms 端到端=${r1.elapsedMs}ms "${r1.text}"`);
+    check('非 https 远程端点：页内耗时 ≤ 1s（准入拒绝为同步路径）', r1.inPageMs !== null && r1.inPageMs <= 1000, r1.timeline.slice(-6).join(' | '));
+    check('非 https 远程端点：展示为失败并带准入原因', r1.cls.includes('error') && /连接失败/.test(r1.text) && /https/.test(r1.text), `cls=${r1.cls} text=${r1.text}`);
+    check('非本地端点：点击路径不申请权限', r1.clickCalls.length === 0, JSON.stringify(r1.clickCalls));
+
+    const r2 = await clickProbe(
+      b.extId,
+      {
+        provider: 'custom',
+        endpoint: 'https://example.invalid/v1/chat/completions',
+        apiKey: 'k',
+        model: 'm',
+        shot: 'ui-llm-probe-unreachable.png'
+      }
+    );
+    check('不可达端点：有界返回（≤35s，非永驻"测试中..."）', !!r2.text && r2.text !== '测试中...', `页内=${r2.inPageMs}ms 端到端=${r2.elapsedMs}ms "${r2.text}"`);
+    check('不可达端点：展示为失败', r2.cls.includes('error') && /连接失败/.test(r2.text), `cls=${r2.cls} text=${r2.text}`);
+  } finally {
+    await b.context.close().catch(() => {});
+    fs.rmSync(b.profile, { recursive: true, force: true });
+  }
+}
+
+// ---- 2. dist 副本 + 预授予本地 host 权限：本地端点全链路（权限已授 → 后台探测 → 连接被拒归一）----
+{
+  const tmpDist = fs.mkdtempSync(path.join(os.tmpdir(), 'gr-ui-llm-dist-'));
+  fs.cpSync(path.join(repoRoot, 'dist'), tmpDist, { recursive: true });
+  const mfPath = path.join(tmpDist, 'manifest.json');
+  const mf = JSON.parse(fs.readFileSync(mfPath, 'utf-8'));
+  mf.host_permissions = Array.from(new Set([...(mf.host_permissions || []), 'http://127.0.0.1/*']));
+  fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2));
+  const b = await boot(tmpDist);
+  globalThis.__ctx = b.context;
+  try {
+    const r3 = await clickProbe(
+      b.extId,
+      {
+        provider: 'local',
+        endpoint: 'http://127.0.0.1:11434/api/generate',
+        model: 'qwen2.5:7b',
+        shot: 'ui-llm-probe-local-refused.png'
+      }
+    );
+    check(
+      '本地端点：已预授予时点击路径的权限申请即时放行（无弹窗；端点失焦 change + 测试按钮各 1 次）',
+      r3.clickCalls.length >= 1 && r3.clickCalls.every((c) => /resolved:true/.test(c.state)),
+      JSON.stringify({ preClick: r3.preClick, clickCalls: r3.clickCalls })
+    );
+    check('本地端点（端口关闭）：结果有界返回', !!r3.text && r3.text !== '测试中...', `页内=${r3.inPageMs}ms 端到端=${r3.elapsedMs}ms "${r3.text}"`);
+    check('本地端点（端口关闭）：页内耗时 ≤ 10s（远小于 25s 超时上限）', r3.inPageMs !== null && r3.inPageMs <= 10000, r3.timeline.slice(-6).join(' | '));
+    check('本地端点（端口关闭）：展示为失败而非永驻', r3.cls.includes('error') && /连接失败/.test(r3.text), `cls=${r3.cls} text=${r3.text}`);
+  } finally {
+    await b.context.close().catch(() => {});
+    fs.rmSync(b.profile, { recursive: true, force: true });
+    fs.rmSync(tmpDist, { recursive: true, force: true });
+  }
+}
+
+// ---- 3. 真实 dist、未预授予：本地端点触发权限申请（headless 无弹窗 UI，仅记录行为）----
+{
+  const b = await boot(path.join(repoRoot, 'dist'));
+  globalThis.__ctx = b.context;
+  try {
+    const r4 = await clickProbe(
+      b.extId,
+      { provider: 'local', endpoint: 'http://127.0.0.1:11434/api/generate', model: 'qwen2.5:7b', shot: 'ui-llm-probe-local-pending.png' },
+      12000
+    );
+    check('未预授予：本地端点的点击路径会发起权限申请（≥1 次）', r4.clickCalls.length >= 1, JSON.stringify(r4.clickCalls));
+    check(
+      '未预授予：结果文案在权限落定前保持"测试中..."（headless 无弹窗 UI → 申请挂起，属环境限制；真实 Chrome 显示授权气泡）',
+      r4.clickCalls.length >= 1 && r4.clickCalls.every((c) => /pending/.test(c.state)) && r4.text === '测试中...',
+      `clickCalls=${JSON.stringify(r4.clickCalls)} text="${r4.text}"`
+    );
+  } finally {
+    await b.context.close().catch(() => {});
+    fs.rmSync(b.profile, { recursive: true, force: true });
+  }
+}
+
+const summary = { ok: results.every((r) => r.ok), results };
+console.log(JSON.stringify(summary, null, 1));
+process.exit(summary.ok ? 0 : 1);

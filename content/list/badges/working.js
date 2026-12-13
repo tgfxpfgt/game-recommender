@@ -122,13 +122,27 @@ export function prependPlatformBadge(item, rating, settings) {
     row.appendChild(badge);
   };
 
+  // v14.43.1：提示文案按**大类** platformKind 判断（用户裁决 2026-11-24：标签显示
+  // 具体机型 NS/NS2，文案按大类）。v14.43.0 把 platformTag 具体化后，旧的
+  // `platformTag === '模拟器'` 判断静默失效——带 Switch 标记的模拟器条目文案成了
+  // NS，被套上主机提示；"Steam 未发售"条目此前也落入主机文案（事实性错误）。
+  // 旧缓存结果无 platformKind 字段 → 回退按标记文案/steamMissing 标志判断。
+  // Tooltip text follows the platform category, not the (now model-specific) tag.
+  const platformTitle = (/** @type {Record<string, any>} */ r) => {
+    const kind =
+      r.platformKind || (r.steamMissing ? 'steam-missing' : r.platformTag === '模拟器' ? 'emulator' : 'console');
+    if (kind === 'steam-missing') return t('badge.platformSteamMissingTitle');
+    if (kind === 'emulator') return t('badge.platformEmulatorTitle');
+    return t('badge.platformConsoleTitle');
+  };
+
   // ① 具体平台（NS2/PS5/模拟器/Steam 未发售——管线 platformTag 单源装配）
   if (bv.mcPlatform !== false) {
     addBadge(
       'gr-platform-badge',
-      rating.platformTag || '主机',
+      rating.platformTag || (rating.platformKind === 'emulator' ? '模拟器' : '主机'),
       'background:rgba(143,152,160,0.12);color:#8f98a0;border:1px dashed #555;',
-      rating.platformTag === '模拟器' ? t('badge.platformEmulatorTitle') : t('badge.platformConsoleTitle')
+      platformTitle(rating)
     );
   }
   // ② MC 媒体分（有分 = 分级色；无分 = 灰占位——不与「未找到」混同）

@@ -37,11 +37,11 @@ function argOf(name, fallback = null) {
 }
 const has = (name) => argv.includes(name);
 // v14.42.1：装载对象改 dist 产物（v15 打包后源码树直跑必撞 Preact 裸 specifier
-// ——content ESM 图的裸包名只有 esbuild bundle 才解析；与 e2e:dist 验收对象
+// ——content ESM 图的裸包名只有 esbuild bundle 才解析；与 e2e:pw 验收对象
 // 同一纪律）。--ext 参数保留源码树装载能力（诊断构建器前态用）。
 // v14.42.1: load the dist artifact (post-v15 the source tree cannot boot —
 // bare Preact specifiers only resolve in the esbuild bundle); same acceptance
-// target as e2e:dist. --ext keeps source-tree loading for diagnosis.
+// target as e2e:pw. --ext keeps source-tree loading for diagnosis.
 const EXTENSION_DIR = argOf('--ext', path.join(ROOT, 'dist'));
 const TARGET_URL = argOf('--url');
 const COUNT = Math.max(1, Number(argOf('--count', '3')) || 3);
@@ -84,7 +84,7 @@ if (!targetUrl) {
     res.end(makeListHtml(COUNT));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  // ?e2e=1 绕过 v10.5.3 首页门控 isHomePageUrl（与 e2e-smoke 同约定）
+  // ?e2e=1 绕过 v10.5.3 首页门控 isHomePageUrl（与 E2E 节函数同约定）
   targetUrl = `http://www.xianyudanji.gg:${server.address().port}/?e2e=1`;
 }
 console.log('target:', targetUrl, `(count=${COUNT}, timeout=${WAIT_MS})`);

@@ -143,8 +143,19 @@
     document.getElementById('llmApiKey').value = llm.apiKey || '';
     document.getElementById('llmModel').value = llm.model || '';
     const tempPct = Number.isFinite(llm.temperature) ? llm.temperature * 100 : 30;
-    document.getElementById('llmTemp').value = tempPct;
-    document.getElementById('llmTempVal').textContent = tempPct.toFixed(1);
+    const tempEl = document.getElementById('llmTemp');
+    tempEl.value = tempPct;
+    // v14.43.1（UI 真机验证修复）：回显标签此前误用百分数（显示"30.0"而非"0.3"），
+    // 与滑块 input 处理器（/100）及 HTML 静态默认"0.3"不一致——单测曾把错误值锁成基线。
+    // 标签取滑块回显后的实际值：range 输入按 step 吸附（如 42 → 40），标签须与
+    // 滑块/保存值（val('llmTemp')/100）一致，而非原始设置值。
+    // The echoed label used the raw percent (showed "30.0" instead of "0.3"). It is
+    // now derived from the slider's post-assignment value (range inputs snap to
+    // step), so the label matches what the slider shows and what gets saved.
+    const tempShown = Number(tempEl.value);
+    document.getElementById('llmTempVal').textContent = (
+      (Number.isFinite(tempShown) ? tempShown : tempPct) / 100
+    ).toFixed(1);
     // v6.4.19：ITAD 多套配置由 options.js renderItadProfiles 渲染（旧单输入已移除）
     toggleLLMSettings();
     toggleApiKeyRow();
@@ -167,6 +178,24 @@
     document.getElementById('autoBackup').checked = settings.autoBackup !== false;
     document.getElementById('backupIntervalHours').value = settings.backupIntervalHours ?? 24;
     document.getElementById('maxBackups').value = settings.maxBackups ?? 7;
+    // v14.43.1（UI 真机验证修复）：回显后同步滑块手输框
+    syncRangeInputs();
+  }
+
+  /**
+   * v14.43.1（UI 真机验证修复）：把每个滑块的手输框（`<id>Input`）同步为滑块值。
+   * bindRangeNumberInputs 仅在滑块 input 事件后同步——首载 / 恢复默认 / 导入配置后
+   * 手输框一直为空（真机实测：#llmTempInput / #minRatingInput 均空），直到拖动滑块。
+   * Sync every slider's manual number box with the slider value (previously only
+   * synced on slider input, leaving the boxes empty after load / reset / import).
+   * @returns {void}
+   */
+  function syncRangeInputs() {
+    if (typeof document.querySelectorAll !== 'function') return;
+    document.querySelectorAll('input[type="range"]').forEach((/** @type {HTMLInputElement} */ range) => {
+      const input = document.getElementById(range.id + 'Input');
+      if (input) input.value = range.value;
+    });
   }
 
   // 设置单个 TTL 控件（value + 单位）/ Set a TTL control (value + unit)
@@ -333,4 +362,5 @@
   OPTS.toggleLLMSettings = toggleLLMSettings;
   OPTS.toggleApiKeyRow = toggleApiKeyRow;
   OPTS.updateWeightSum = updateWeightSum;
+  OPTS.syncRangeInputs = syncRangeInputs;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

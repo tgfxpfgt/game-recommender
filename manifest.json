@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "14.43.0",
+  "version": "14.43.1",
   "description": "__MSG_extDescription__",
   "default_locale": "zh_CN",
   "minimum_chrome_version": "109",
@@ -216,6 +216,7 @@
         "shared/fm-keys.js",
         "shared/platform-detect.js",
         "shared/retrieval-vocab.js",
+        "shared/site-host.js",
         "shared/spy-scales.js",
         "shared/ui-text.js"
       ],

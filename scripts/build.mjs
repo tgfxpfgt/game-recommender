@@ -22,6 +22,7 @@ import * as esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertLoadableDist } from './package.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -35,26 +36,15 @@ const listDir = (p) => fs.readdirSync(p, { withFileTypes: true }).map((e) => e.n
 const exists = (p) => fs.existsSync(path.join(ROOT, p));
 
 // ============ 1) content/module-loaders.js 生成（装载桥） ============
-const MANIFEST_MODULES = [
-  'content/core/common.js',
-  'content/core/floats.js',
-  'content/core/status-bar.js',
-  'content/core/debug.js',
-  'content/core/messages.js',
-  'content/core/page-init.js',
-  'content/adapters/builder.js',
-  'content/list/badges/core.js',
-  'content/list/list-batch.js',
-  'content/list/list-page.js',
-  'content/list/list-state.js',
-  'content/detail/detail-templates.js',
-  'content/detail/detail-page.js',
-  'content/tracking/download-tracking.js',
-  'content/detail/qr-unlock.js',
-  'content/list/xdgrid.js'
-];
+// v14.43.1（复审 P2-2）：装载桥清单改从 content/module-manifest.js 派生——
+// 此前此处手抄一份 16 项数组，与清单（tracker 装载/测试文件表/完整性校验的
+// 唯一事实源）并列存在：清单加一个模块而漏改这里，源模式正常、打包模式
+// 该模块的装载键在 bundle 内不存在（只在发布产物上暴露）。
+// Extra entries tracker imports directly (not top-level load units in the manifest).
 const EXTRA_TRACKER_IMPORTS = ['content/core/timeouts.js', 'content/core/page-url.js', 'content/module-manifest.js'];
-const LOADER_FILES = [...MANIFEST_MODULES, ...EXTRA_TRACKER_IMPORTS];
+// 装载单元单源：CORE_MODULES + OPTIONAL_MODULES（module-manifest.js）
+const { CORE_MODULES, OPTIONAL_MODULES } = await import(new URL('../content/module-manifest.js', import.meta.url).href);
+const LOADER_FILES = [...CORE_MODULES, ...OPTIONAL_MODULES].map((m) => m.file).concat(EXTRA_TRACKER_IMPORTS);
 
 function generateModuleLoaders() {
   for (const f of LOADER_FILES) {
@@ -231,6 +221,16 @@ function parsePageScripts(htmlPath) {
   return out;
 }
 
+/**
+ * type=module 脚本中保持"独立 tag + 随页 ESM bundle"的判定（仅 .mjs）。
+ * .mjs = preact 组件（裸包名依赖，classic 上下文不可解析）；.js = 无裸依赖的
+ * ESM 共享脚本（export + globalThis 副作用），转 iife 并入 classic bundle。
+ * Standalone-module rule: only `.mjs` component scripts keep their own tag.
+ * @param {string} src
+ * @returns {boolean}
+ */
+const isStandaloneModule = (src) => src.endsWith('.mjs');
+
 /** @param {string} page @returns {{html: string, cssFiles: string[], bundleName: string}} */
 function concatPage(page) {
   const htmlPath = `${page}/${page}.html`;
@@ -243,7 +243,7 @@ function concatPage(page) {
     const abs = path.posix.normalize(path.posix.join(page, src));
     if (!exists(abs)) throw new Error(`${htmlPath} 引用缺失: ${abs}`);
     const body = `/* ===== ${abs} ===== */\n` + read(abs);
-    if (isModule && src.endsWith('.mjs')) {
+    if (isModule && isStandaloneModule(src)) {
       // v14.33.1：type="module" 引用的 .mjs 组件（preact 组件——裸包依赖）不并入
       // classic bundle：transformSync 无 bundle 能力，裸 import 会被转成 require()
       // 泄漏进 classic 上下文（v15 阶段 3 遗留缺陷——页面 console ReferenceError
@@ -280,7 +280,12 @@ function concatPage(page) {
     const srcM = attrs.match(/src="([^"]+)"/);
     if (!srcM || /^https?:\/\//.test(srcM[1])) return m0;
     if (/type=["']module["']/.test(attrs)) {
-      moduleTags.push(`<script type="module" src="${srcM[1]}"></script>`);
+      // v14.43.1（复审 P2-3）：并入 classic bundle 的 .js 模块**不保留**独立 tag——
+      // 此前所有 type=module 标签一律保留，options.html 的 shared/fm-keys.js 既以
+      // iife 进了 bundle、又作为真模块再执行一遍（v15 阶段 3 起每次打开 options
+      // 双重执行；副作用幂等所以无人察觉）。源码形态（仓库根直载）HTML 未改写，
+      // module tag 仍是唯一装载通道，行为不变。
+      if (isStandaloneModule(srcM[1])) moduleTags.push(`<script type="module" src="${srcM[1]}"></script>`);
       return '';
     }
     if (first) {
@@ -417,8 +422,9 @@ async function assembleDist() {
     fs.writeFileSync(path.join(DIST, htmlPath), html, 'utf-8');
     fs.writeFileSync(path.join(DIST, page, bundleName), code, 'utf-8');
     // v15 阶段 3：type=module 页面脚本（.mjs preact 组件）随页复制
+    // v14.43.1：.js 模块已并入 classic bundle，不再另出独立 ESM 产物（孤儿文件）
     for (const { src: sc, isModule: im } of parsePageScripts(htmlPath)) {
-      if (!im) continue;
+      if (!im || !isStandaloneModule(sc)) continue;
       const absSrc = path.posix.normalize(path.posix.join(page, sc));
       if (!exists(absSrc)) continue;
       fs.mkdirSync(path.dirname(path.join(DIST, absSrc)), { recursive: true });
@@ -474,12 +480,28 @@ function verifyDist() {
     ['dist/dashboard/dashboard.bundle.js', 'function loadHealthCards'],
     ['dist/dashboard/dashboard.bundle.js', 'function loadTrends'],
     ['dist/content/tracker.js', 'MODULE_LOADERS'],
-    ['dist/background/service-worker.js', 'early-message-router']
+    ['dist/background/service-worker.js', 'early-message-router'],
+    // v14.43.1：options 的 type=module .js 共享脚本须在 classic bundle 内（见下方
+    // module 标签断言——它不再有独立 tag，bundle 是唯一装载通道）
+    ['dist/options/options.bundle.js', '__GR_FM_KEYS__']
   ];
   const failed = probes.filter(([f, needle]) => !fs.readFileSync(path.join(ROOT, f), 'utf-8').includes(needle));
   if (failed.length > 0) {
     throw new Error('bundle 关键符号缺失: ' + failed.map(([f, n]) => `${f} ~ ${n}`).join(', '));
   }
+  // v14.43.1（复审 P2-3）：dist 页面保留的 type=module 标签只允许引用 .mjs 组件
+  //（.js 模块已转 iife 并入 classic bundle——保留 tag 即双重执行），且产物须在 dist。
+  const badModuleTags = [];
+  for (const p of PAGES) {
+    const html = fs.readFileSync(path.join(ROOT, `dist/${p}/${p}.html`), 'utf-8');
+    for (const m of html.matchAll(/<script\s+type="module"\s+src="([^"]+)"><\/script>/g)) {
+      if (!isStandaloneModule(m[1])) badModuleTags.push(`${p}: ${m[1]}（.js 模块应并入 bundle，不得保留独立 tag）`);
+      else if (!fs.existsSync(path.join(DIST, path.posix.normalize(path.posix.join(p, m[1]))))) {
+        badModuleTags.push(`${p}: ${m[1]}（dist 缺产物）`);
+      }
+    }
+  }
+  if (badModuleTags.length > 0) throw new Error('dist 页面 module 标签异常: ' + badModuleTags.join(' | '));
   // v14.33.1 回归防线：classic concat bundle 禁 require(——type="module" 的 .mjs
   // 组件（裸包依赖）若被误并入，transformSync 会把裸 import 转 require 泄漏
   //（v15 阶段 3 遗留缺陷：popup/options/dashboard/hub console ReferenceError）
@@ -493,7 +515,9 @@ function verifyDist() {
   const distManifest = JSON.parse(fs.readFileSync(path.join(DIST, 'manifest.json'), 'utf-8'));
   const srcWar = (srcManifest.web_accessible_resources || []).reduce((n, w) => n + (w.resources?.length || 0), 0);
   const distWar = (distManifest.web_accessible_resources || []).reduce((n, w) => n + (w.resources?.length || 0), 0);
-  console.log(`✓ dist 自检通过（关键符号 6/6 · WAR ${srcWar} → ${distWar}）`);
+  console.log(
+    `✓ dist 自检通过（关键符号 ${probes.length}/${probes.length} · module 标签仅 .mjs · WAR ${srcWar} → ${distWar}）`
+  );
 }
 
 // ============ main ============
@@ -514,6 +538,11 @@ const { THEMES } = await import(new URL('../shared/themes-data.js', import.meta.
 generateThemeCss(THEMES);
 await assembleDist();
 verifyDist();
+// v14.43.1（F3）：构建期直接断言 dist 可装载（与 scripts/package.mjs 同一断言单源）。
+// 此前 verifyDist 只抽检关键符号与 require( 泄漏，未断言 tracker 打包形态与
+// content/background 裸包名残留——f008a91 的源码形态 boot 失败因此一路到发布后才暴露。
+assertLoadableDist(DIST, JSON.parse(read('package.json')).version);
+console.log('✓ dist 可装载断言通过（tracker 打包形态 · content/background 无裸包名）');
 if (warn.length > 0) {
   console.warn('⚠️ 构建警告:\n' + warn.map((w) => '  - ' + w).join('\n'));
 }

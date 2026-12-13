@@ -18,8 +18,8 @@ JSDoc 渐进类型、**noImplicitAny 三域已全清零**），在下载站页�
 
 ```bash
 npm run build       # v15 构建器：页面 concat bundle（classic 语义保真）+ content/background esbuild + styles/tokens.css 生成
-npm run gate        # 全量门禁：vitest 两阶段 + E2E(MOCK) + visual + 打包（发布触发点跑；步骤级墙钟预算 suite-budgets.json）
-npm run gate:fast   # 快速门禁：静态门禁群 + lint/typecheck + 受影响测试 + 缺陷回放 + 棘轮 + visual —— 每批提交前必跑
+npm run gate        # 全量门禁：静态门禁群 + vitest 两阶段 + 缺陷回放全量 + E2E(MOCK) + visual + 打包/实装验收（发布触发点跑；步骤级墙钟预算 suite-budgets.json）
+npm run gate:fast   # 快速门禁：静态门禁群 + lint/typecheck + 受影响测试 + 缺陷回放（变更面）+ 棘轮 + visual（按触发面）+ 打包/实装验收 —— 每批提交前必跑
 npm run bump        # 版本四处一键 bump：npm run bump patch|minor "标题" "要点1" [要点2...]（manifest/package/CHANGELOG.md/welcome）
 npm test            # 仅 vitest（两阶段：unit → sim/integration）；E2E 验收入口 = npm run e2e:pw（MOCK+build，gate 步骤）
 npm run test:changed -- <改动文件...>  # 按变更面选测（日常批次首选，快于全量）
@@ -40,18 +40,20 @@ npm run lint:commits  # 提交信息 CC 1.0.0 校验（默认 origin/main..HEAD�
 
 - **构建形态（v15 阶段 0+）**：`scripts/build.mjs` 双策略——①页面（popup/options/
   dashboard/hub/freegames/welcome/sidepanel）= HTML script 顺序 concat + esbuild
-  transform（classic 全局作用域语义 100% 保真；**type=module 页面脚本保持独立
-  tag + 单独 esbuild ESM bundle**，如 popup-status.preact.mjs）；②content/
-  background = 真 ESM 图 esbuild bundle（content 的 module-loaders 装载桥 + classic
-  注入序列前置）。`styles/tokens.css` 构建期从 `shared/ui-tokens.js` 生成（勿手改）。
+  transform（classic 全局作用域语义 100% 保真；**仅 .mjs 的 type=module 页面脚本保持独立
+  tag + 单独 esbuild ESM bundle**（*.preact.mjs 组件）；.js 模块脚本转 IIFE 并入 classic
+  bundle 且不保留独立 tag——v15 阶段 3 起 options fm-keys 双重执行之鉴）；②content/
+  background = 真 ESM 图 esbuild bundle（content 的 module-loaders 装载桥派生自
+  module-manifest + classic 注入序列前置）。`styles/tokens.css` 构建期从
+  `shared/ui-tokens.js` 生成（勿手改）。
 - `background/`：MV3 Service Worker。core（常量/设置/规则/契约）→ storage（各数据模块，
   OPFS 分文件持久化经 `data/data-store.js`）→ steam/recommend/sites/freegames 业务 → handlers
   （消息分发，`handlers.js` 聚合 MESSAGE_HANDLERS）。依赖分层单向，`test-integrity` 强制。
 - `content/`：内容脚本。`tracker.js` 经典入口 + 动态 `import(getURL('content/...'))`，
   装载清单单源 = `content/module-manifest.js`（CORE_MODULES 并行加载；OPTIONAL_MODULES
-  按 setting 键条件加载，禁用 = 代码零加载）。**新内容模块只改该清单一行**——tracker
-  装载、tests/sim/sim-harness 文件表、test-integrity 存在性校验均由其派生。站点静态注入脚本
-  另走 `background/core/site-scripts.js` 的 SITE_SCRIPT_FILES（manifest content_scripts）。
+  按 setting 键条件加载，禁用 = 代码零加载）。**新内容模块只改该清单一行**——tracker 装载、
+  build.mjs 装载桥、gen-war、tests/sim/sim-harness 文件表、test-integrity 存在性校验均由其派生。
+  站点静态注入脚本另走 `background/core/site-scripts.js` 的 SITE_SCRIPT_FILES（manifest content_scripts）。
 - 站点专属功能（内嵌 Steam 卡/布局默认/详情解析）走 adapter 规则 `features` 字段声明，
   **勿在业务里写 siteKey/host 判断**（v10.7.0 收编三处；xdgrid.js 的 host 兜底判断是
   有意保留的规则加载失败保底，勿删）。运行指标用 core/metrics.js。
@@ -62,12 +64,14 @@ npm run lint:commits  # 提交信息 CC 1.0.0 校验（默认 origin/main..HEAD�
   UI 设计 token 单源（PALETTE 16 语义色 + THEME_LABELS 20 主题名；styles/tokens.css
   构建生成；**新色值字面量先入此单源**）。themes-data.js = 19 主题变量数据单源
   （styles/themes/<name>.css 变量块构建生成，锚点区勿手改；新增主题 = 数据加对象
-  - VALID_THEMES/THEME_LABELS 各一行后跑 build）。
+  - VALID_THEMES/THEME_LABELS 各一行后跑 build）。判定类单源：site-host.js（主机名归属 =
+  相等或子域 hostMatchesSite/hostMatchesAny，勿再写 includes/endsWith 副本）、platform-detect.js
+  （识别词表 + platformKind/platformTag 装配单源）、escape.js 的 safeHref()（URL 进 href 先过协议白名单）。
 - **UI 渲染（v15 阶段 3）**：状态区块/空态/统计文案优先 Preact 组件
-  （popup-status.preact.mjs / dash-stats.preact.mjs / cache-status.preact.mjs /
-  rules-status.preact.mjs 模式——classic 页面文件按需 dynamic import(getURL) 装载
-  组件模块）；**新 UI 面勿再写 innerHTML 拼接**（既有大数据行渐进迁移中）。
-- 页面层：popup / options / dashboard / hub（iframe 中心）/ freegames / welcome。
+  （popup-status / dash-stats / cache-status / rules-status / welcome-status /
+  freegames-status 的 *.preact.mjs 模式——classic 页面文件按需 dynamic import(getURL)
+  装载组件模块）；**新 UI 面勿再写 innerHTML 拼接**（既有大数据行渐进迁移中）。
+- 页面层：popup / options / dashboard / hub（iframe 中心）/ freegames / welcome / sidepanel。
 - `userscript/game-radar.user.js`（@version = 移植基线，不随扩展 patch 递增）：
   油猴单文件版（扩展核心移植，GM_* 适配层直调管线）——§1 词表快照由
   `node scripts/build-userscript.mjs` 从 shared/retrieval-vocab.js **生成**
@@ -195,8 +199,8 @@ CHANGELOG.md 更新日志 / Agent 记忆），执行"变更影响矩阵"式盘�
   e2e-smoke 壳/e2e-dist）已退役删除（v14.37.3 清理批），节函数与 helpers 单源
   保留（runner 复用），e2e-probe 真机诊断不受影响。
 - 真机诊断：`node tests/e2e-probe.mjs [--url <URL>] [--settings <JSON>] [--dump-logs]`——
-  真实 Chromium 加载扩展，收集页面信号/扩展模块网络加载/后台日志（boot 在隔离世界，
-  主世界 evaluate 读不到，模块加载以网络请求为准）；不进门禁。
+  真实 Chromium 加载扩展（默认 dist 产物，`--ext` 切源码树），收集页面信号/扩展模块网络
+  加载/后台日志（boot 在隔离世界，主世界 evaluate 读不到，模块加载以网络请求为准）；不进门禁。
 - **最小必要测试（用户指令 2026-11-10）**：修复类就近现有套件补 1 个回归用例，不新建套件；
   新 sim 套件仅限新模块/新行为；同一变更不在 unit/sim/E2E 三层重复铺（主选变更所在层，
   其余层留发布触发点补）；E2E section 增项默认随完整发版批次。
@@ -211,6 +215,9 @@ CHANGELOG.md 更新日志 / Agent 记忆），执行"变更影响矩阵"式盘�
 -- --only=network-rendered-as-notfound` 隔离复跑定性（红=门禁有效），不阻塞批次；
   语义上不会假绿（超时判红）。
 - 已知问题：background/handlers.js 的 coverage 归因伪影（见 CONTRIBUTING 末尾）。
+- **安全门禁（v14.43.1）**：XSS 插值扫描（`tests/integration/html-lexer.mjs`）命中集与登记白名单
+  `scripts/xss-interp-allowlist.json` 双向精确相等（新增插值先登记 + 逐条人工定性，非"棘轮 +1"）；
+  DOM sink 精确相等基线（check:dom-sinks，含 dangerouslySetInnerHTML）；扩展页层零裸 fetch（出站一律新 action 走后台）。
 
 ## 最小必要变更纪律（用户指令 2026-11-10）
 
@@ -223,10 +230,9 @@ CHANGELOG.md 更新日志 / Agent 记忆），执行"变更影响矩阵"式盘�
   告警先隔离复跑排环境负载，再查套件膨胀或重测基线；`npm run test:timed` 看
   全量 vitest 长期趋势；`node scripts/test-cost-history.mjs --report` 出执行
   历史战果报告（各步骤次数/失败率/耗时分布——E-3 分母，v14.28.13）。
-- **coverage:fast 空集跳过（v14.28.13）**：gate:fast 在相对基线无新增业务文件时
-  跳过 coverage:gate 步骤（computeNewFiles() 空集 = 推送后确定性空转 112s；
-  行为保持的提速，非削弱断言）。新增文件集计算单源 = scripts/coverage-gate.mjs
-  的 computeNewFiles()（导出 + main 守卫，勿在 gate.mjs 复制 git 逻辑）。
+- **coverage:fast 空集跳过（v14.28.13）**：gate:fast 相对基线无新增业务文件时跳过 coverage:gate
+  （computeNewFiles() 空集 = 推送后确定性空转 112s；提速非削弱断言）；新增文件集计算单源 =
+  scripts/coverage-gate.mjs 的 computeNewFiles()（导出 + main 守卫，勿在 gate.mjs 复制 git 逻辑）。
 - **分层门禁**：日常批次 `npm run gate:fast`——vitest 按变更面选择（单源规则在
   `scripts/test-changed.mjs`：宽爆炸半径单源白名单触碰即升级**定向验证**（related +
   扫描器套件；测试基建例外仍全量）；相关文件 >15 → 全量；sim 不在静态 import 图上
@@ -234,13 +240,16 @@ CHANGELOG.md 更新日志 / Agent 记忆），执行"变更影响矩阵"式盘�
   （merge-base(HEAD, origin/main)..HEAD ∪ 未提交新增，v14.28.4 起不再依赖
   gitignored 标记文件；未推送期间重跑会重门禁同批文件，属确定性代价）。
   **fast 模式 visual 按变更面跳过**（触发面 = popup/options/dashboard/freegames/
-  styles/icons/shared/manifest——基线只渲染这四个扩展页+主题+版本号）。
-  全量 `npm run gate` 只在发布触发点跑。**sim 多文件连跑必须保 include 顺序**
+  welcome/sidepanel/hub/styles/icons/shared/manifest——像素基线 = 四扩展页 × 主题，版本号已
+  中性化；welcome/sidepanel/hub/freegames 另走启动冒烟页；visual 内聚 build、验收 dist，
+  `GR_EXTENSION_DIR=.` 可切源码树）。全量 `npm run gate` 只在发布触发点跑（缺陷回放
+  `--scope=full`；E2E 与覆盖率快照仅全量）。**sim 多文件连跑必须保 include 顺序**
   （sim-list 前置——CLI 目录参数按字母序打乱会复现节 2/2b 挂起，v14.24.1 实证；
-  npm run test:sim 已固化显式顺序）。fast 现含 ext-refs/first-run/corpus/mutations
-  四门禁与**夹具→套件映射**（夹具改动映射不到套件即红，不再「空匹配=通过」）；
-  仅跑 fast 即可提交的条件清单见 docs/specs/gr-hardening-2026-11-11/spec.md L3
-  （跨层契约/存储注册表/词表/测试基建改动必须全量）。
+  npm run test:sim 已固化显式顺序）。fast 与全量同跑静态门禁群（imports/refs/docs/
+  modules/stubs/ext-refs/first-run/corpus/agents-docs/dom-sinks/ast）、**夹具→套件映射**
+  （夹具改动映射不到套件即红）与**打包/实装验收**（package 源 = dist → release:smoke =
+  zip ≡ dist + 真实 Chromium 实装）；仅跑 fast 即可提交的条件清单见
+  docs/specs/gr-hardening-2026-11-11/spec.md L3（跨层契约/存储注册表/词表/测试基建改动必须全量）。
 - **版本样板一键化**：`npm run bump patch|minor "标题" "要点1" ...` 一次完成
   manifest/package/CHANGELOG.md/welcome 四处（油猴 @version 不动=移植基线），勿再手改四处。
 - **最小 diff**：需求外顺手改动（重构/格式化/依赖微调/无关配置）不并入功能批次，
@@ -273,23 +282,25 @@ manifest+package 版本号（patch/minor）并同步 CHANGELOG.md + welcome
 changelog（bump 自动四处）——版本号必须能区分"内容是否更新"；完整发版（tag/release）仍按
 下方触发线。**v14.15.0 起四处同步由 `npm run release:smoke` 机器门禁**
 （manifest/package/CHANGELOG.md/welcome/油猴 @version ≤ manifest；CI release-smoke
-job 同源调用——漂移即红）。
+job 同源调用——漂移即红；v14.43.1 起另含 zip ≡ dist + 实装验收）。
 
 触发线：大版本/5 次小版本/单次>1000 行/累计>3000 行。步骤（顺序固定）：
 
 1. `npm run gate`（全量门禁——发布触发点必跑；日常批次 gate:fast 即可）+ 发布前
    `npm run check:ext-refs -- --refresh`（外部引用锁 30 天保鲜 + 真实默认分支校验）
-2. bump 四处 → `npm run package` → `npm run release:smoke`；新增外部资源型功能须已回填
-   first-run.json 真实证据（check:first-run 在 gate 内兜底）
+2. bump 四处 → `npm run package`（源 = dist）→ `npm run release:smoke`（zip ≡ dist +
+   真实 Chromium 实装验收）；新增外部资源型功能须已回填 first-run.json 真实证据
+   （check:first-run 在 gate 内兜底）
 3. commit（Conventional Commits 1.0.0，规范见 CONTRIBUTING）→ 每版一 tag（bump 后
-   `git tag -a vX.Y.Z`——版本号必须可溯 commit）→ push → `gh release create`（附 zip + seal）
+   `git tag -a vX.Y.Z`——版本号必须可溯 commit）→ push → `gh release create`（附 zip；
+   seal 于步骤 4 补入 notes）
 4. 深度扫描 → seal 补入 release notes（Semgrep OSS + eslint-plugin-security 双工具链，
    seal = REPORT.md 的 sha256）
 5. 油猴词表刷新 `node scripts/build-userscript.mjs`；@version 仅功能口径同步后递增
 
 **步骤细节与坑查表：docs/playbooks.md §7**——扫描链路命令与 seal 口径/findings 逐条人工
-定性纪律/分步 commit 与管道陷阱/visual 基线版本号/GFW 窗口/油猴 @version 口径/release.mjs
-状态。AGENTS 不重复持有发版细节（指针优先——细节易腐烂，双源必漂移）。
+定性纪律/分步 commit 与管道陷阱/坏包教训（zip 源 = dist）/visual 验收 dist 口径/GFW 窗口/
+油猴 @version 口径/release.mjs 状态。AGENTS 不重复持有发版细节（指针优先——细节易腐烂，双源必漂移）。
 
 ## 先问再做（⚠️ Ask first——触及以下高联动面，先向用户确认再动手）
 

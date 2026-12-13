@@ -33,7 +33,7 @@ const baseGlobals = {
   IntersectionObserver: 'readonly',
   AbortController: 'readonly',
   Element: 'readonly',
-  KeyboardEvent: 'readonly', // v10.5.0 P1-E：e2e-smoke.mjs 使用
+  KeyboardEvent: 'readonly', // v10.5.0 P1-E：tests/e2e/*.mjs 节函数使用
   alert: 'readonly',
   confirm: 'readonly',
   Blob: 'readonly',
@@ -66,6 +66,7 @@ const baseGlobals = {
   __GR_PATTERNS__: 'readonly',
   escapeHtml: 'readonly',
   escapeAttr: 'readonly',
+  safeHref: 'readonly', // v14.43.1（F4）：href 协议白名单全局（shared/escape.js 单源）
   // Node 测试环境 / Node test env
   process: 'readonly',
   module: 'readonly',

@@ -1,0 +1,63 @@
+// ui-temp-probe.mjs — 回显核对：LLM Temperature 三件套 + 好评率滑块手输框（修复后应与滑块同值）
+// Usage: node ui-temp-probe.mjs <repoRoot>
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const [repoRoot] = process.argv.slice(2);
+process.env.E2E_MOCK = '1';
+const require = createRequire(path.join(repoRoot, 'package.json'));
+const { chromium } = require('playwright-core');
+const helpers = await import(pathToFileURL(path.join(repoRoot, 'tests/e2e/helpers.mjs')).href);
+
+const extDir = path.join(repoRoot, 'dist');
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'gr-ui-temp-'));
+const opts = helpers.launchOpts();
+opts.args = opts.args.map((a) => a.split(helpers.EXTENSION_DIR).join(extDir));
+const context = await chromium.launchPersistentContext(profile, { ...opts, headless: true });
+let sw = null;
+for (let i = 0; i < 60 && !sw; i++) {
+  sw = context.serviceWorkers().find((w) => /service-worker|background/.test(w.url())) || null;
+  if (!sw) await new Promise((r) => setTimeout(r, 250));
+}
+const extId = new URL(sw.url()).host;
+const page = await context.newPage();
+await page.goto(`chrome-extension://${extId}/options/options.html`);
+await page.waitForSelector('#testLLM', { state: 'attached', timeout: 15000 });
+await page.waitForTimeout(800);
+
+// 全量滑块：滑块值 vs 手输框值（页面加载回显后，未做任何交互）
+const all = await page.evaluate(() =>
+  Array.from(document.querySelectorAll('input[type="range"]')).map((range) => {
+    const input = document.getElementById(range.id + 'Input');
+    return { id: range.id, range: range.value, input: input ? input.value : null, mismatch: !!input && input.value !== range.value };
+  })
+);
+const outDir = path.join(os.tmpdir(), 'gr-ui-verify-out');
+fs.mkdirSync(outDir, { recursive: true });
+await page.click('.gr-nav-item[data-panel="recommend"]');
+if (!(await page.isChecked('#useLLM'))) await page.evaluate(() => document.getElementById('useLLM').click());
+await page.waitForTimeout(300);
+const temp = await page.evaluate(() => ({
+  range: document.getElementById('llmTemp').value,
+  input: document.getElementById('llmTempInput').value,
+  label: document.getElementById('llmTempVal').textContent
+}));
+await page.locator('#llmSettings').screenshot({ path: path.join(outDir, 'ui-llm-temp-after.png') }).catch(() => {});
+// 过滤面板：好评率滑块截图
+await page.click('.gr-nav-item[data-panel="filters"]');
+await page.waitForTimeout(200);
+const row = page.locator('#minRating');
+await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+const box = await row.evaluate((el) => {
+  const r = el.parentElement.getBoundingClientRect();
+  return { x: r.x, y: r.y, width: r.width, height: r.height };
+});
+await page.screenshot({ path: path.join(outDir, 'ui-filter-minrating.png'), clip: box }).catch(() => {});
+const ok = all.every((s) => !s.mismatch) && temp.label === '0.3' && temp.input === temp.range;
+console.log(JSON.stringify({ ok, sliders: all.length, mismatches: all.filter((s) => s.mismatch), llmTemp: temp }, null, 1));
+await context.close();
+fs.rmSync(profile, { recursive: true, force: true });
+process.exit(ok ? 0 : 1);

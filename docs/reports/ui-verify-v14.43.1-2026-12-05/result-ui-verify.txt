@@ -1,0 +1,100 @@
+  ⚠️ fixture 未命中: https://cdn.jsdelivr.net/gh/jsnli/steamappidlist@master/data/games_appid.json
+  ⚠️ fixture 未命中: https://raw.githubusercontent.com/jsnli/steamappidlist/master/data/games_appid.json
+{
+ "ok": true,
+ "results": [
+  {
+   "label": "sourcetree-banner",
+   "extDir": "game-recommender",
+   "checks": [
+    {
+     "name": "源码树：横幅元素存在",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "源码树：横幅可见",
+     "ok": true,
+     "detail": "{\"x\":818,\"y\":12,\"w\":450,\"h\":77}"
+    },
+    {
+     "name": "源码树：横幅文案含加载指引",
+     "ok": true,
+     "detail": "游戏雷达：扩展被装载自未构建的源码目录，本站的评分/推荐功能不可用。请下载发布包，并加载其中的 dist 文件夹。打开自检页✕"
+    },
+    {
+     "name": "源码树：徽章为 0（内容管线不可用，与横幅一致）",
+     "ok": true,
+     "detail": "badges=0"
+    }
+   ],
+   "notes": [],
+   "consoleErrors": [
+    "[游戏雷达] ⚠ 检测到扩展装载自源码树（未构建）——列表/详情/徽章管线不可用。请在 chrome://extensions 加载 dist/ 目录（构建产物），而非仓库根目录。",
+    "【游戏雷达】 boot 失败，已应答 0 条排队消息"
+   ],
+   "consoleSourceTree": [
+    "error: [游戏雷达] ⚠ 检测到扩展装载自源码树（未构建）——列表/详情/徽章管线不可用。请在 chrome://extensions 加载 dist/ 目录（构建产物），而非仓库根目录。"
+   ],
+   "ok": true,
+   "extId": "mldkoplaobmafkbcafmcjiekjjdejjen"
+  },
+  {
+   "label": "dist-badges-and-llm-probe",
+   "extDir": "dist",
+   "checks": [
+    {
+     "name": "dist：设置往返",
+     "ok": true,
+     "detail": "ok save=true"
+    },
+    {
+     "name": "dist：列表好评率徽章 ≥ 1",
+     "ok": true,
+     "detail": "badges=8"
+    },
+    {
+     "name": "dist：无源码树横幅",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "dist：徽章文本非空",
+     "ok": true,
+     "detail": "⭐ 7.9 | — | 推测 ✓ 88%"
+    },
+    {
+     "name": "LLM 探测：非 https 远程端点被准入拒绝（success=false）",
+     "ok": true,
+     "detail": "{\"success\":false,\"error\":\"llm-endpoint-insecure: 远程 LLM 端点必须使用 https\"}"
+    },
+    {
+     "name": "LLM 探测：不可达端点归一为 success=false（有界超时，不抛错）",
+     "ok": true,
+     "detail": "{\"success\":false,\"error\":\"Failed to fetch\"}"
+    },
+    {
+     "name": "options 测试连接：结果文案已返回（非永驻\"测试中...\"）",
+     "ok": true,
+     "detail": "517ms \"❌ 连接失败: Error: llm-endpoint-insecure: 远程 LLM 端点必须使用 https\""
+    },
+    {
+     "name": "options 测试连接：错误经后台归一展示（连接失败 + error 样式 + 准入原因）",
+     "ok": true,
+     "detail": "class=test-result error text=❌ 连接失败: Error: llm-endpoint-insecure: 远程 LLM 端点必须使用 https"
+    }
+   ],
+   "notes": [
+    {
+     "name": "LLM 探测（仅记录，不判定）：本地端点 127.0.0.1:11434 原始响应",
+     "detail": "{\"success\":false,\"error\":\"Failed to fetch\"}"
+    }
+   ],
+   "consoleErrors": [],
+   "consoleSourceTree": [],
+   "ok": true,
+   "extId": "opmbdhimolpoiihdelfgecneokiifakk"
+  }
+ ]
+}
+

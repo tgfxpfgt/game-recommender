@@ -348,6 +348,23 @@ const buildRules = () => ({
     m && typeof m.key === 'string' && m.key.length > 0 && m.key.length <= 200
       ? { ok: true, error: '' }
       : { ok: false, error: 'TEST_ITAD_KEY.key 必填（≤200 字符）' },
+  // v14.43.1（复审 P3-3）：设置页"测试 LLM 连接"改走后台——与真实推理链路同一
+  // 准入（远程端点 https/非私有地址、fetchWithTimeout 超时/审计）；此前页面裸
+  // fetch 无超时且会把 Bearer 密钥发往任意 http/私有地址。不进内容侧白名单。
+  TEST_LLM_CONNECTION: (m) =>
+    m &&
+    typeof m === 'object' &&
+    typeof m.provider === 'string' &&
+    /^(local|openai|custom)$/.test(m.provider) &&
+    typeof m.endpoint === 'string' &&
+    /^https?:\/\/\S{1,2045}$/i.test(m.endpoint) &&
+    optStr(m.apiKey, 500) &&
+    optStr(m.model, 200)
+      ? { ok: true, error: '' }
+      : {
+          ok: false,
+          error: 'TEST_LLM_CONNECTION 需 {provider:local|openai|custom, endpoint:http(s) URL, apiKey?≤500, model?≤200}'
+        },
   // v14.1.0：设置页"每项恢复默认"微按钮的默认值快照（只取值不落盘）
   GET_DEFAULT_SETTINGS: () => ({ ok: true }),
   // v14.1.0：SidePanel 当前页游戏联动（tabId 语义 = chrome.tabs.id 非负整数）

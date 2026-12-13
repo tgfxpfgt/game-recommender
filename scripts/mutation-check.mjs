@@ -8,10 +8,11 @@
  *   · 门禁仍绿 → 门禁失效（FAIL，必须重新分层/补断言）
  * 结束后**无条件还原**原文件（finally + SIGINT 钩子 + 内容指纹校验）。
  *
- * 安全前提：目标文件必须是工作区干净状态（无未提交改动），否则拒绝运行——
- * 避免把用户的未提交工作当成变异目标覆盖掉。
+ * 安全前提：目标文件有未提交改动时**照常运行**——变异作用于当前工作副本，
+ * 结束后按**字节原样**还原（finally + 内容指纹校验），不会覆盖未提交改动
+ *（v14.43.1 更正：本注释原写"不干净则拒绝运行"，与实现不符——实现自始只告警）。
  *
- * Usage: node scripts/mutation-check.mjs [--only=<id>]
+ * Usage: node scripts/mutation-check.mjs [--only=<id>] [--scope=full]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,15 +40,37 @@ function isDirty(rel) {
 // v14.28.11（楔死级联根治，D-2 教训：门禁不得靠挂死当兜底）：spawnSync 的
 // timeout 只杀 cmd.exe 直属子进程，npm→vitest 孙进程存活并持有输出管道——
 // 本进程与后续运行被级联楔死（实测 gate 内 240s 超时 3/5 次，隔离亦间歇）。
-// 改异步 spawn + 超时对**整棵进程树** taskkill /T /F（Windows 语义），超时
-// 后不再留孤儿。语义不变：124 仍判「未拦截」（超时判红，不会假绿）。
+// 改异步 spawn + 超时对**整棵进程树**击杀，超时后不再留孤儿。语义不变：124 仍判
+//「未拦截」（超时判红，不会假绿）。
 // Async spawn + process-tree kill on timeout: spawnSync only killed the direct
 // cmd.exe child, leaving npm→vitest grandchildren holding the pipes (wedging
 // later runs). Semantics unchanged: 124 still means "not intercepted".
+// v14.43.1：击杀跨平台——taskkill /T /F 仅 Windows；POSIX（CI Linux）下以独立
+// 进程组启动（detached），超时对整组 SIGKILL。Windows 路径逐字不变。
+// Cross-platform tree kill: taskkill on Windows; process-group SIGKILL on POSIX.
+/** @param {import('node:child_process').ChildProcess} child */
+function killTree(child) {
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    return;
+  }
+  try {
+    process.kill(-child.pid, 'SIGKILL'); // 负 pid = 整个进程组
+  } catch {
+    child.kill('SIGKILL');
+  }
+}
+
 function runCheck(cmd) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const child = spawn(cmd, { cwd: ROOT, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(cmd, {
+      cwd: ROOT,
+      shell: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32', // POSIX：新进程组，供整组击杀
+      windowsHide: true
+    });
     let out = '';
     let done = false;
     /** @param {string} s */
@@ -72,8 +95,8 @@ function runCheck(cmd) {
     };
     const timer = setTimeout(() => {
       try {
-        // taskkill /T = 整棵树（cmd.exe→npm→vitest forks），/F = 强制
-        spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+        // 整棵树（cmd.exe/sh → npm → vitest forks）
+        killTree(child);
       } catch {
         /* 击杀失败按原语义交给 124 判定 */
       }

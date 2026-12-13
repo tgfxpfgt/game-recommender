@@ -5,14 +5,18 @@
  * 替代手动多步（check → E2E → visual）。发布前必跑；日常开发可分子命令。
  *
  * 用法 / Usage:
- *   npm run gate            # 全量：vitest 全量 + E2E(MOCK) + visual（发布触发点）
+ *   npm run gate            # 全量：静态门禁群 + lint/typecheck + vitest 全量 + 全量
+ *                           #   缺陷回放 + 体积预算 + 覆盖率 + E2E(MOCK) + visual +
+ *                           #   architecture + 发布打包 + 发布冒烟（发布触发点）
  *   npm run gate -- --fast  # 快速：受影响测试（scripts/test-changed.mjs 按变更面
- *                           # 选择，白名单单源触碰自动升级全量）——每批提交前
+ *                           # 选择，白名单单源触碰自动升级定向/全量）+ 变更面缺陷
+ *                           # 回放 + 按变更面 visual——每批提交前
  *   npm run gate -- --continue  # 失败不中止，跑完全部步骤后汇总（重负载机
  *                               # 一次看全貌；默认仍 fail-fast）
  *
- * 真实网络 E2E（npm run e2e，无 E2E_MOCK）为发布可选增强——受外网延迟
- * 影响偶发超时（已知环境敏感，见 CONTRIBUTING），不作为确定性门禁。
+ * 真实网络 E2E 不作为确定性门禁：MOCK 离线是 gate 的唯一 E2E 口径；
+ * `E2E_MOCK=0 npx playwright test -c playwright.config.mjs` 可显式走真网络
+ *（受外网延迟影响偶发超时），真机诊断用 `node tests/e2e-probe.mjs`——均不进门禁。
  */
 import { spawn, execSync } from 'node:child_process';
 import path from 'node:path';
@@ -212,7 +216,16 @@ await step('lint-ratchet（类型债棘轮）', 'node scripts/lint-ratchet.mjs')
 // v14.28.9（D/C/F 类根治）：缺陷回放验证——把 4 类历史缺陷放回去，对应门禁
 // 必须变红；绿 = 门禁失效即红。跑在 vitest 之后（需要先确认基线本身是绿的），
 // 耗时约 15s；变异只作用于工作副本并按字节还原（不碰 git 状态）。
-await step('verify:mutations（缺陷回放：放回必须变红）', 'node scripts/mutation-check.mjs');
+// v14.43.1（复审 P2）：全量门必须 `--scope=full`——mutation-check 默认只回放
+// "目标文件被本批改动命中"的变异（v14.29.1 变更面化），全量门在文档/发布提交上
+// 跑出 0 条回放 = 发布门禁空转（实测 --scope=full 11/11，默认 0/11）。fast 保持
+// 变更面口径（日常批次的速度取舍）。
+// Full gate replays ALL mutations: the default touched-files scope can select
+// zero mutations on a docs/release commit (0/11 replayed, all green).
+await step(
+  'verify:mutations（缺陷回放：放回必须变红）',
+  fast ? 'node scripts/mutation-check.mjs' : 'node scripts/mutation-check.mjs --scope=full'
+);
 // v14.26.0（优化方案 P1-2 后半 + P2-12）：体积预算——SW 静态图/静态注入/内容
 // 闭包三项按实测基线锁定，任何增长即红（真机冷启动断言在 E2E，fast 模式不做）。
 await step('perf-budget（体积预算）', 'node scripts/perf-budget.mjs --assert');
@@ -243,16 +256,22 @@ if (!fast) {
   // 删除——节函数与 helpers 单源保留（runner 复用），e2e-probe 真机诊断不受影响。
   await step('E2E 冒烟（MOCK 离线）', 'npm run e2e:pw');
 }
-// v14.24.1（fast 模式）：visual 按变更面跳过——基线只渲染 4 个扩展页
-//（popup/options/dashboard/freegames）+ 主题样式 + 版本号文本，纯后台/内容/
-// 工具/测试批次零视觉影响。触发面外（background/content/data/tests/docs/
-// scripts）→ skip；全量 gate 不跳（发布触发点整体验证）。
+// v14.24.1（fast 模式）：visual 按变更面跳过——像素基线覆盖 popup/options/
+// dashboard，启动冒烟（v14.43.1）覆盖 welcome/sidepanel/hub/freegames；加上主题
+// 样式与 manifest。纯后台/内容/工具/测试批次零视觉影响，触发面外（background/
+// content/data/tests/docs/scripts）→ skip；全量 gate 不跳（发布触发点整体验证）。
+// v14.43.1（复审 P2-4）：触发面补齐 welcome/ sidepanel/ hub/——此前改这三个目录
+// 的页面脚本在 fast 模式零验证（不触发 vitest、不在触发面、E2E 仅全量门）。
+// v14.43.1：npm run visual 内聚 build，验收对象 = dist（防测到陈旧产物假通过）。
 if (fast) {
   const VISUAL_TRIGGERS = [
     'popup/',
     'options/',
     'dashboard/',
     'freegames/',
+    'welcome/',
+    'sidepanel/',
+    'hub/',
     'styles/',
     'icons/',
     'shared/',
@@ -277,7 +296,7 @@ if (fast) {
   const touches = files.some((f) => VISUAL_TRIGGERS.some((t) => f === t || f.startsWith(t)));
   if (!touches) {
     console.log(
-      `\n===== visual（视觉回归）=====\n⏭️ 跳过：变更 ${files.length} 文件均不在视觉触发面（扩展页/样式/主题/版本号）`
+      `\n===== visual（视觉回归）=====\n⏭️ 跳过：变更 ${files.length} 文件均不在视觉触发面（扩展页/样式/主题）`
     );
   } else {
     await step('visual（视觉回归）', 'npm run visual');
@@ -290,7 +309,15 @@ if (process.argv.includes('--bench')) {
   await step('perf-bench（性能基准）', 'node scripts/perf-bench.mjs');
 }
 await step('architecture（架构图自动更新）', 'node scripts/generate-architecture.mjs');
-await step('release-smoke（发布打包冒烟）', 'npm run package');
+// v14.43.1（P0 根治）：发布链——此前本步名为 release-smoke 实跑 package，且
+// package 的打包源是仓库根（非 dist），zip 从未被"解压装载"验证过 → v14.39.0
+// 坏包（源码树形态，内容管线死）带着全绿门禁发出去。现在：打包（源 = dist，自带
+// build）→ release:smoke（zip ≡ dist 逐字节 + 解压实装验收：真实 Chromium 下
+// SW 就绪/设置往返/列表好评率徽章 ≥1）。fast 模式同样执行——坏包在"每批提交前"
+// 就该被拦，而不是等发布。
+// Release chain: package (from dist) → zip ≡ dist → real-browser install smoke.
+await step('package（发布打包：源 = dist）', 'npm run package');
+await step('release-smoke（zip ≡ dist + 实装验收）', 'npm run release:smoke');
 
 const totalMs = Date.now() - GATE_STARTED_AT;
 const totalBudgetId = fast ? 'gateFast' : 'gateFull';

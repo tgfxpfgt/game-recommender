@@ -217,12 +217,26 @@ export const BUDGETS = {
   //（新增能力，无冗余代码）。
   // v14.43.0 re-lock: specificPlatformTag single source + pipeline wiring
   // (+4.8KB SW); no dead code.
-  swGraphBytes: 1024589,
-  swGraphFiles: 109,
+  // v14.43.1（复审修复批）：SW 图 1,043,281B / 110 文件（+18.7KB / +1 文件）——
+  // 纵深防御与门禁收口：image-fetch 上限钳制 + 流式读取（+3.3KB）、utils 跨源
+  // 重定向逐跳裁剪凭据头（+2.9KB）、llm-client 远程端点准入 + 探测单源
+  //（+2.1KB）、settings 顶层键白名单 + 深拷贝（+2.1KB）、handlers/settings 新
+  // action TEST_LLM_CONNECTION（+1.7KB）、新增单源 shared/site-host.js（+2.2KB）、
+  // 契约规则与平台词表扩充等。均为新增防御/能力与双语文档，无冗余代码。按实测重锁。
+  // v14.43.1 re-lock: SW graph +18.7KB / +1 file (image-fetch clamps + streaming,
+  // per-hop credential stripping, LLM endpoint admission + probe action, settings
+  // whitelist / deep copy, new shared/site-host.js single source); no dead code.
+  swGraphBytes: 1043281,
+  swGraphFiles: 110,
   // v14.42.8 防呆批（+1KB 静态注入）：tracker 源模式守卫（console.error +
   // storage 标记）+ 自检卡源码树装载 ⚠ 首行——用户实证仓库根装载自检全绿
   // 而内容管线死的迷惑面收口。按实测重锁。
-  staticInjectionBytes: 44739,
+  // v14.43.1：静态注入 48,019B（+3.3KB）——tracker 源码树可见横幅（+1.8KB，
+  // 铁律 15：守卫必须驱动用户可见输出）+ shared/escape.js 的 safeHref 协议
+  // 白名单（+1.3KB）。按实测重锁（新增能力，无冗余代码）。
+  // v14.43.1 re-lock: static injection +3.3KB (visible source-tree banner in
+  // tracker + safeHref protocol whitelist in shared/escape.js).
+  staticInjectionBytes: 48019,
   // +312B = forceTimer 身份校验（旧任务残留定时器不得收尾新任务，stray finish
   // 防线）+ 队列三态感知收尾（仅确认运行中才收尾；排队/不可知顺延到帽——
   // 根治 45s 硬杀掐死慢载推送的 sim 节 2/2b 偶发失败根源）。按实测重锁。
@@ -251,7 +265,12 @@ export const BUDGETS = {
   // 仍在预算内）。按实测重锁（新增能力，无冗余代码）。
   // v14.43.0 re-lock: detail closure +3.8KB (dynamic title + platform in MC
   // view); list closure within budget.
-  closureBytes: 358607
+  // v14.43.1：detail 闭包 368,075B（+9.5KB：site-host / safeHref 单源接入 +
+  // platform-detect 词表与平台大类判定 + tracker 横幅）；list 闭包 344,158B
+  // 仍在预算内。按实测重锁（新增能力，无冗余代码）。
+  // v14.43.1 re-lock: detail closure +9.5KB (site-host / safeHref wiring,
+  // platform vocab + kind detection, tracker banner); list closure within budget.
+  closureBytes: 368075
 };
 
 const STATIC_IMPORT_RE = /(?:import|export)[^'"`;]*?from\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]/g;

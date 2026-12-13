@@ -1,4 +1,4 @@
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 /**
  * 游戏雷达 Game Radar - 测试：测试开销历史与异常发现 / Test Cost History Tests
  *
@@ -12,6 +12,7 @@ import {
   analyzeStepCost,
   recordStepCost,
   readCostHistory,
+  reportCostAnomalies,
   ANOMALY_RATIO
 } from '../../scripts/test-cost-history.mjs';
 import fs from 'node:fs';
@@ -66,6 +67,31 @@ test('recordStepCost/readCostHistory：追加可读回 + 损坏行容错', () =>
     expect(rows.length).toEqual(2);
     expect(rows[0]).toEqual({ ts: expect.any(Number), mode: 'fast', step: 'lint', ms: 1234, code: 0 });
     expect(rows[1].code).toEqual(1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('reportCostAnomalies：只与同门禁模式的历史比较（v14.43.1 全量门误报修复）', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gr-costs-mode-'));
+  const tmp = path.join(tmpDir, 'costs.jsonl');
+  const step = 'verify:mutations（缺陷回放：放回必须变红）';
+  try {
+    // fast 历史 = 变更面口径（中位数 17s）；full 历史 = 全量范围（中位数 184s）
+    for (const ms of [15000, 18000, 16000, 19000, 17000]) recordStepCost('fast', step, ms, 0, tmp);
+    for (const ms of [180000, 190000, 185000, 182000, 184000]) recordStepCost('full', step, ms, 0, tmp);
+    const logs = [];
+    const spy = vi.spyOn(console, 'log').mockImplementation((m) => logs.push(String(m)));
+    try {
+      // 全量门回放 200s：与 fast 历史混比约 2×（旧实现必误报），只比同模式约 1.09×
+      reportCostAnomalies('full', [{ step, ms: 200000, code: 0 }], new Set(), tmp);
+      expect(logs.join('\n')).not.toContain('⚠️');
+      // 同模式内的真异常仍要报：fast 回放 60s ≈ 同模式中位数的 3.5×
+      reportCostAnomalies('fast', [{ step, ms: 60000, code: 0 }], new Set(), tmp);
+      expect(logs.join('\n')).toContain('⚠️');
+    } finally {
+      spy.mockRestore();
+    }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

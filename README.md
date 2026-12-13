@@ -97,11 +97,22 @@
 
 ### 开发者模式加载
 
-1. 下载本项目代码到本地
+> ⚠️ **只能加载构建产物（`dist/`），不要加载项目根目录。** 自 v15 构建器上线后源码树不是
+> 可运行形态：直接加载仓库根会出现"下载站无徽章 / 状态区空白"（v14.39.0 发布包事故是同一根因，
+> v14.43.1 修复——该版本的发布包才是可直接加载的构建产物，更早的公开包 v14.39.0 是坏包）。
+
+**方式 A：下载发布包（推荐）**
+
+1. 在 Releases 下载 `game-recommender-vX.Y.Z.zip` 并解压
 2. 打开 Chrome 浏览器，访问 `chrome://extensions/`
-3. 开启右上角"开发者模式"
-4. 点击"加载已解压的扩展程序"
-5. 选择项目根目录文件夹
+3. 开启右上角"开发者模式"，点击"加载已解压的扩展程序"
+4. 选择**解压出来的文件夹**
+
+**方式 B：从源码构建**
+
+1. 下载本项目代码到本地，安装 Node.js 20+
+2. 在项目根目录执行 `npm ci && npm run build`
+3. 同上打开扩展页，选择**项目根目录下的 `dist/` 文件夹**（不是项目根目录）
 
 ### 权限说明
 
@@ -287,14 +298,17 @@ flowchart LR
 # 贡献指南（架构心智模型/测试体系/发布流程）/ contributing guide
 # 见 CONTRIBUTING.md
 
-# 一键验证（lint + 单测）/ full check (lint + unit tests)
+# 一键验证（lint + typecheck + 三阶段 vitest：unit → sim → integration）/ full check
 npm run check
 
-# 单测（v6.2.0 起单 runner 全量统一）：vitest 覆盖全部 26 套件（765 test）
-npm test          # vitest run（26 套件，含 content-sim 与 handlers 集成）
+# 全量测试（同上三阶段分进程）/ all tests
+npm test
 npm run coverage  # vitest 覆盖率（v8 provider）
 
-# 安装 git 钩子（提交信息格式校验 + 暂存 JS 语法检查，v4.1.2）
+# 构建（v15 构建器：产物 dist/ 是唯一可装载形态）/ build
+npm run build
+
+# 安装 git 钩子（pre-commit / commit-msg / pre-push）
 npm run install-hooks
 
 # 语法检查
@@ -304,12 +318,16 @@ node --check popup/popup.js
 node --check options/options.js
 
 # 加载到 Chrome 进行调试
-# 访问 chrome://extensions/ → 开发者模式 → 加载已解压的扩展程序
+# 先 npm run build → 访问 chrome://extensions/ → 开发者模式 → 加载已解压的扩展程序 → 选 dist/
 ```
 
-### 发布前深度扫描（Mimosa）
+### 发布前深度扫描
 
-完整发布（大版本/中版本/触发线达标）前执行 Mimosa 深度安全扫描（`security_scan` 工具，focusFiles 覆盖本次改动文件），将返回的 **seal**（`sha256:...`）记录到 release notes 与项目记忆，作为可复核的封印标识；历史扫描存放于仓库外 `~/.mimosa/security-scans/`（仓库内 `.mimosa/` 产物已 gitignore）。
+完整发布（触发线达标）前执行深度安全扫描（2026-11-14 起为 Semgrep OSS + eslint-plugin-security 双工具链，
+链路命令与坑查表见 `docs/playbooks.md` §7）：Semgrep 主源（`p/javascript` / `p/owasp-top-ten` /
+`p/secrets` + 自定义 DOM-sink 规则 `.semgrep/gr-dom-sinks.yml`），焦点 = 发版改动文件 + 全库一轮；
+全库 findings **逐条人工定性**（转义链核对——误报归档报告、真问题挂账修复）。报告落
+`docs/reports/security-scan-<版本>/`，**seal** = `REPORT.md` 的 sha256，补入 release notes 与更新日志条目。
 
 ### 缓存版本控制
 

@@ -1,0 +1,281 @@
+// ui-verify.mjs — 真机 UI 验证探针（v14.43.1：源码树横幅 / dist 徽章 / options LLM 测试连接）
+// Usage: node ui-verify.mjs <repoRoot> <outDir>
+// Prints one JSON object; exit 0 only when every assertion passes.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const [repoRoot, outDir] = process.argv.slice(2);
+if (!repoRoot || !outDir) {
+  console.log(JSON.stringify({ error: 'usage: node ui-verify.mjs <repoRoot> <outDir>' }));
+  process.exit(2);
+}
+fs.mkdirSync(outDir, { recursive: true });
+process.env.E2E_MOCK = '1'; // helpers 在 import 时读取
+const require = createRequire(path.join(repoRoot, 'package.json'));
+const { chromium } = require('playwright-core');
+const helpers = await import(pathToFileURL(path.join(repoRoot, 'tests/e2e/helpers.mjs')).href);
+
+function withTimeout(p, ms, label) {
+  let t;
+  const timeout = new Promise((r) => (t = setTimeout(() => r({ __timeout: label, ms }), ms)));
+  return Promise.race([p, timeout]).finally(() => clearTimeout(t));
+}
+const isTimeout = (v) => !!(v && v.__timeout);
+
+async function waitServiceWorker(context, ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const sw = context.serviceWorkers().find((w) => /service-worker|background/.test(w.url()));
+    if (sw) return new URL(sw.url()).host;
+    const got = await withTimeout(context.waitForEvent('serviceworker', { timeout: 1500 }).catch(() => null), 2000);
+    if (got && !isTimeout(got) && got.url()) return new URL(got.url()).host;
+  }
+  return null;
+}
+
+async function boot(extDir, headless) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'gr-ui-verify-'));
+  const opts = helpers.launchOpts();
+  opts.args = opts.args.map((a) => a.split(helpers.EXTENSION_DIR).join(extDir));
+  const launched = await withTimeout(
+    chromium.launchPersistentContext(profile, { ...opts, headless, viewport: { width: 1280, height: 860 } }),
+    40000,
+    'launch'
+  );
+  return { context: isTimeout(launched) ? null : launched, profile, launchTimeout: isTimeout(launched) };
+}
+
+async function scenario(extDir, label, fn) {
+  const result = {
+    label,
+    extDir: path.basename(extDir),
+    checks: [],
+    notes: [],
+    consoleErrors: [],
+    consoleSourceTree: [],
+    ok: true
+  };
+  let boot0;
+  try {
+    boot0 = await boot(extDir, true);
+    if (!boot0.context) {
+      result.ok = false;
+      result.checks.push({ name: 'browser launch', ok: false, detail: 'launch timeout' });
+      return result;
+    }
+    const context = boot0.context;
+    await context.route(helpers.MOCK_RE, helpers.routeHandler);
+    const extId = await waitServiceWorker(context, 30000);
+    if (!extId) {
+      result.ok = false;
+      result.checks.push({ name: 'service worker', ok: false, detail: '30s 内未见 SW' });
+      return result;
+    }
+    result.extId = extId;
+    const wire = (p) =>
+      p.on('console', (m) => {
+        const text = m.text();
+        if (m.type() === 'error') result.consoleErrors.push(text.slice(0, 220));
+        if (/源码树|source.?tree/i.test(text)) result.consoleSourceTree.push(`${m.type()}: ${text.slice(0, 220)}`);
+      });
+    context.pages().forEach(wire);
+    context.on('page', wire);
+    const check = (name, ok, detail = '') => {
+      result.checks.push({ name, ok: !!ok, detail: String(detail).slice(0, 400) });
+      if (!ok) result.ok = false;
+    };
+    const note = (name, detail) => result.notes.push({ name, detail: String(detail).slice(0, 400) });
+    await fn(context, extId, check, note);
+  } catch (e) {
+    result.ok = false;
+    result.checks.push({ name: 'exception', ok: false, detail: String(e && e.stack ? e.stack : e).slice(0, 600) });
+  } finally {
+    if (boot0 && boot0.context) await boot0.context.close().catch(() => {});
+    if (boot0 && boot0.profile) fs.rmSync(boot0.profile, { recursive: true, force: true });
+  }
+  return result;
+}
+
+async function disableFilters(context, extId) {
+  const popup = await withTimeout(context.newPage(), 10000, 'popup.newPage');
+  await popup.goto(`chrome-extension://${extId}/popup/popup.html`, { timeout: 15000 });
+  await popup.waitForTimeout(600);
+  const r = await popup.evaluate(async () => {
+    const g = await chrome.runtime.sendMessage({ action: 'GET_SETTINGS' });
+    const s = (g && g.settings) || null;
+    if (!s) return 'GET_SETTINGS 无应答';
+    s.enableRatingFilter = false;
+    s.enableRecentFilter = false;
+    s.enableSortByRating = false;
+    const saved = await chrome.runtime.sendMessage({ action: 'SAVE_SETTINGS', settings: s });
+    return `ok save=${!!(saved && saved.success)}`;
+  });
+  await popup.close().catch(() => {});
+  return r;
+}
+
+const bannerEval = () => {
+  const b = document.getElementById('gr-sourcetree-banner');
+  if (!b) return null;
+  const cs = getComputedStyle(b);
+  const r = b.getBoundingClientRect();
+  return {
+    text: b.textContent,
+    visible: !!(b.offsetWidth || b.offsetHeight || b.getClientRects().length),
+    rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
+    position: cs.position,
+    zIndex: cs.zIndex,
+    bg: cs.backgroundColor,
+    buttons: Array.from(b.querySelectorAll('button')).map((x) => x.textContent)
+  };
+};
+
+const results = [];
+
+// ---- A. 源码树（仓库根直载）：横幅必须可见、徽章必须为 0 ----
+results.push(
+  await scenario(repoRoot, 'sourcetree-banner', async (context, extId, check) => {
+    const fx = await helpers.startFixtureServer();
+    try {
+      const page = await context.newPage();
+      await page.goto(fx.FIXTURE_URL, { timeout: 20000 });
+      let banner = null;
+      for (let i = 0; i < 16 && !banner; i++) {
+        await page.waitForTimeout(250);
+        banner = await page.evaluate(bannerEval);
+      }
+      await page.waitForTimeout(2500);
+      const banner2 = await page.evaluate(bannerEval);
+      const badges = await page.evaluate(() => document.querySelectorAll('.gr-rating-badge').length);
+      check('源码树：横幅元素存在', !!banner2, banner2 ? '' : '8s 内未见 #gr-sourcetree-banner');
+      check('源码树：横幅可见', banner2 && banner2.visible, JSON.stringify(banner2 && banner2.rect));
+      check(
+        '源码树：横幅文案含加载指引',
+        banner2 && /源码|dist/.test(banner2.text) && /不可用/.test(banner2.text),
+        banner2 ? banner2.text : ''
+      );
+      check('源码树：徽章为 0（内容管线不可用，与横幅一致）', badges === 0, `badges=${badges}`);
+      await page.screenshot({ path: path.join(outDir, 'ui-sourcetree-banner.png') });
+      await page.close().catch(() => {});
+    } finally {
+      fx.server.close();
+    }
+  })
+);
+
+// ---- B. dist：徽章 ≥ 1、无横幅；options LLM 测试连接走后台 ----
+results.push(
+  await scenario(path.join(repoRoot, 'dist'), 'dist-badges-and-llm-probe', async (context, extId, check, note) => {
+    const saved = await disableFilters(context, extId);
+    check('dist：设置往返', /^ok/.test(saved), saved);
+    const fx = await helpers.startFixtureServer();
+    try {
+      const page = await context.newPage();
+      await page.goto(fx.FIXTURE_URL, { timeout: 20000 });
+      let badgeCount = 0;
+      for (let i = 0; i < 60 && badgeCount === 0; i++) {
+        await page.waitForTimeout(500);
+        badgeCount = await page.evaluate(() => document.querySelectorAll('.gr-rating-badge').length).catch(() => 0);
+      }
+      const banner = await page.evaluate(bannerEval);
+      check('dist：列表好评率徽章 ≥ 1', badgeCount >= 1, `badges=${badgeCount}`);
+      check('dist：无源码树横幅', banner === null, banner ? banner.text : '');
+      const texts = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('.gr-rating-badge')).slice(0, 3).map((b) => b.textContent.trim().slice(0, 40))
+      );
+      check('dist：徽章文本非空', texts.length > 0 && texts.every((t) => t.length > 0), texts.join(' | '));
+      await page.screenshot({ path: path.join(outDir, 'ui-dist-list.png') });
+      await page.close().catch(() => {});
+    } finally {
+      fx.server.close();
+    }
+
+    // 消息层：TEST_LLM_CONNECTION 经真实 SW —— 准入拒绝（非 https）/ 网络失败（不可解析域）
+    const probe = await context.newPage();
+    await probe.goto(`chrome-extension://${extId}/popup/popup.html`, { timeout: 15000 });
+    const m1 = await probe.evaluate(() =>
+      chrome.runtime
+        .sendMessage({
+          action: 'TEST_LLM_CONNECTION',
+          provider: 'custom',
+          endpoint: 'http://example.com/v1/chat/completions',
+          apiKey: 'k',
+          model: 'm'
+        })
+        .then((r) => JSON.stringify(r).slice(0, 300))
+        .catch((e) => 'THROW ' + String(e))
+    );
+    check('LLM 探测：非 https 远程端点被准入拒绝（success=false）', /"success":false/.test(m1), m1);
+    const m2 = await probe.evaluate(() =>
+      chrome.runtime
+        .sendMessage({
+          action: 'TEST_LLM_CONNECTION',
+          provider: 'custom',
+          endpoint: 'https://example.invalid/v1/chat/completions',
+          apiKey: 'k',
+          model: 'm'
+        })
+        .then((r) => JSON.stringify(r).slice(0, 300))
+        .catch((e) => 'THROW ' + String(e))
+    );
+    check('LLM 探测：不可达端点归一为 success=false（有界超时，不抛错）', /"success":false/.test(m2), m2);
+    const m3 = await probe.evaluate(() =>
+      chrome.runtime
+        .sendMessage({ action: 'TEST_LLM_CONNECTION', provider: 'local', endpoint: 'http://127.0.0.1:11434' })
+        .then((r) => JSON.stringify(r).slice(0, 200))
+        .catch((e) => 'THROW ' + String(e))
+    );
+    note('LLM 探测（仅记录，不判定）：本地端点 127.0.0.1:11434 原始响应', m3);
+    await probe.close().catch(() => {});
+
+    // UI 层：options「推荐」面板 → 勾选启用大模型 → 自定义接口（非本地，不触发权限弹窗）→ 点「测试连接」
+    const opt = await context.newPage();
+    await opt.goto(`chrome-extension://${extId}/options/options.html`, { timeout: 20000 });
+    await withTimeout(opt.waitForSelector('#testLLM', { state: 'attached', timeout: 15000 }), 20000, 'wait#testLLM');
+    await opt.click('.gr-nav-item[data-panel="recommend"]', { timeout: 10000 });
+    if (!(await opt.isChecked('#useLLM'))) await opt.evaluate(() => document.getElementById('useLLM').click());
+    await opt.waitForTimeout(300);
+    await opt.selectOption('#llmProvider', 'custom');
+    await opt.fill('#llmEndpoint', 'http://example.com/v1/chat/completions');
+    await opt.fill('#llmApiKey', 'k');
+    await opt.fill('#llmModel', 'm');
+    await opt.evaluate(() => document.getElementById('testLLM').scrollIntoView({ block: 'center' }));
+    await opt.waitForTimeout(150);
+    const box = await opt.evaluate(() => {
+      const r = document.getElementById('testLLM').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    const tClick = Date.now();
+    await opt.mouse.click(box.x, box.y);
+    let text = '';
+    let cls = '';
+    for (let i = 0; i < 70; i++) {
+      await opt.waitForTimeout(500);
+      const st = await opt.evaluate(() => {
+        const el = document.getElementById('llmTestResult');
+        return { text: el ? el.textContent : '', cls: el ? el.className : '' };
+      });
+      text = st.text;
+      cls = st.cls;
+      if (text && text !== '测试中...') break;
+    }
+    check(
+      'options 测试连接：结果文案已返回（非永驻"测试中..."）',
+      !!text && text !== '测试中...',
+      `${Date.now() - tClick}ms "${text}"`
+    );
+    check('options 测试连接：错误经后台归一展示（连接失败 + error 样式 + 准入原因）', /连接失败/.test(text) && /error/.test(cls) && /https/.test(text), `class=${cls} text=${text}`);
+    await opt
+      .locator('#llmSettings')
+      .screenshot({ path: path.join(outDir, 'ui-options-llm-probe.png') })
+      .catch(() => {});
+    await opt.close().catch(() => {});
+  })
+);
+
+const summary = { ok: results.every((r) => r.ok), results };
+console.log(JSON.stringify(summary, null, 1));
+process.exit(summary.ok ? 0 : 1);

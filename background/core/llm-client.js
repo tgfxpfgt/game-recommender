@@ -40,17 +40,18 @@ export function assertRemoteLlmEndpoint(endpoint) {
 }
 
 /**
- * 调用 LLM 并返回模型文本输出。
+ * 请求基座单源（callLlm 与连接探测共用）——本地/远程双分支的 method/headers/
+ * body 构造只此一份。
+ * Shared request builder for callLlm and the connection probe.
  * @param {{provider: string, endpoint: string, apiKey?: string, model?: string,
- *   temperature?: number}} cfg 用户 LLM 配置（local 允许私有地址；远程要求 https 公网）
- * @param {Object} body 请求体（不含 model/temperature——由本函数按 provider 统一注入）
- * @param {number} timeoutMs 超时（走 PERF_CONFIG 单源）
- * @returns {Promise<string>} 模型文本输出（失败抛出，调用方兜底）
+ *   temperature?: number}} cfg
+ * @param {Object} body 请求体（不含 model/temperature——按 provider 统一注入）
+ * @returns {RequestInit & {allowPrivateHosts?: boolean}}
  */
-export async function callLlm(cfg, body, timeoutMs) {
+function buildLlmRequest(cfg, body) {
   const isLocal = cfg.provider === 'local';
   if (!isLocal) assertRemoteLlmEndpoint(cfg.endpoint);
-  const base = isLocal
+  return isLocal
     ? {
         // Ollama 本地模型（端点用户显式配置，允许私有地址）
         method: 'POST',
@@ -76,8 +77,46 @@ export async function callLlm(cfg, body, timeoutMs) {
           ...body
         })
       };
-  const resp = await fetchWithTimeout(cfg.endpoint, base, timeoutMs);
+}
+
+/**
+ * 调用 LLM 并返回模型文本输出。
+ * @param {{provider: string, endpoint: string, apiKey?: string, model?: string,
+ *   temperature?: number}} cfg 用户 LLM 配置（local 允许私有地址；远程要求 https 公网）
+ * @param {Object} body 请求体（不含 model/temperature——由本函数按 provider 统一注入）
+ * @param {number} timeoutMs 超时（走 PERF_CONFIG 单源）
+ * @returns {Promise<string>} 模型文本输出（失败抛出，调用方兜底）
+ */
+export async function callLlm(cfg, body, timeoutMs) {
+  const isLocal = cfg.provider === 'local';
+  const resp = await fetchWithTimeout(cfg.endpoint, buildLlmRequest(cfg, body), timeoutMs);
   const data = await resp.json();
   if (isLocal) return String(data.response || '');
   return String((data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '');
+}
+
+/**
+ * v14.43.1（复审 P3-3）："测试连接"探测——与 callLlm 同一准入/超时口径。
+ * 设置页此前页面裸 fetch：无超时（端点挂起则"测试中..."永驻），且绕过
+ * assertRemoteLlmEndpoint（http / 私有地址端点同样会收到 Bearer 密钥）。
+ * 本地分支探测 GET /api/tags（模型清单，与页面旧行为一致）；远程分支发一次
+ * max_tokens=5 的真实对话请求（密钥有效性只有对端能判定）。失败抛出，调用方兜底。
+ * Connection probe sharing callLlm's admission rules and timeout; throws on failure.
+ * @param {{provider: string, endpoint: string, apiKey?: string, model?: string,
+ *   temperature?: number}} cfg
+ * @param {number} timeoutMs 超时（走 PERF_CONFIG 单源）
+ * @returns {Promise<{ok: boolean, status: number, data: any}>} 同页面旧探测形状
+ */
+export async function probeLlmConnection(cfg, timeoutMs) {
+  if (cfg.provider === 'local') {
+    const tagsUrl = String(cfg.endpoint || '').replace('/api/generate', '/api/tags');
+    const resp = await fetchWithTimeout(tagsUrl, { method: 'GET', allowPrivateHosts: true }, timeoutMs);
+    return { ok: resp.ok, status: resp.status, data: await resp.json().catch(() => null) };
+  }
+  const resp = await fetchWithTimeout(
+    cfg.endpoint,
+    buildLlmRequest(cfg, { messages: [{ role: 'user', content: 'hi' }], max_tokens: 5 }),
+    timeoutMs
+  );
+  return { ok: resp.ok, status: resp.status, data: await resp.json().catch(() => null) };
 }

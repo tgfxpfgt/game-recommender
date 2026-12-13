@@ -18,6 +18,7 @@ import { isDetailPageByUrl, isHomePageUrl, isListPageByUrl } from './page-url.js
 import { storageLocalSet } from './common.js'; // v14.42.8：列表页处理快照（自检卡取证）
 // v14.26.0 P1-6：消息超时单源
 import { MSG_TIMEOUT_SHORT_MS } from './timeouts.js';
+import { hostMatchesSite, hostMatchesAny } from '../../shared/site-host.js'; // v14.43.1：站点归属单源
 
 /** @param {Record<string, any>} boot - 页面引导对象（M/settings/ensureScope） */
 export async function initPage(boot) {
@@ -60,12 +61,14 @@ export async function initPage(boot) {
 
   const domain = common.getCurrentDomain();
   const trackedSites = settings.trackedSites || [];
-  const isTracked = trackedSites.length === 0 || trackedSites.some((/** @type {string} */ s) => domain.includes(s));
-  const isSteamPage = domain.includes('store.steampowered.com');
+  // v14.43.1（F4）：站点归属 = 相等或子域、标签边界严格（此前 includes 子串匹配，
+  // 仿冒域 `xxxdgame.com` 同样命中追踪开关/Steam 页功能）
+  const isTracked = trackedSites.length === 0 || hostMatchesAny(domain, trackedSites);
+  const isSteamPage = hostMatchesSite(domain, 'store.steampowered.com');
   // v14.22.0：steam250（club.steam250.com/app/<id> 游戏页）——复用 Steam 页
   // 功能（下载站检索浮窗 + 缓存预热），非追踪站（不做行为学习）。
   // v14.22.0: steam250 game pages reuse the Steam-page features (not tracked).
-  const isSteam250Page = domain.endsWith('steam250.com');
+  const isSteam250Page = hostMatchesSite(domain, 'steam250.com');
 
   // 调试模式：开启时统一浮窗在统计显示 3 秒后切换为诊断视图
   // Debug mode: with it on, the unified bar switches to the debug view after stats

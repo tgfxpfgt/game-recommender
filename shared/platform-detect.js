@@ -383,6 +383,42 @@ export function specificPlatformTag(rawName, mcPlatforms) {
   return '';
 }
 
+// ============ v14.43.1：平台徽章三元组（列表/详情双管线单源，铁律 18） ============
+// v14.43.0 把徽章文案 platformTag 从大类（主机/模拟器）改为具体机型（NS/NS2）后，
+// 内容侧按 `platformTag === '模拟器'` 选提示文案的分支静默失效——带 Switch
+// 标记的模拟器条目文案成了 NS，被当成主机条目套用主机提示。根因：大类与徽章
+// 文案共用一个字段，而徽章文案可以具体化、大类不能丢（用户裁决 2026-11-24：
+// 标签保持具体机型，提示文案按大类判断）。
+// 本函数一次给出三元组，两管线与手动映射统一取值——此前
+// `specificPlatformTag(..) || plat.tag` 在两条管线手抄 5 份。
+// Platform triple for both pipelines. kind = category (routing/tooltip text),
+// tag = category label, label = badge text (specific model first).
+
+/**
+ * @param {string} rawName - 列表项标题（可与站点平台提示词以 `|` 拼接，同 detectPlatform 入参）
+ * @param {Array<string>|null} [mcPlatforms] - Metacritic 平台列表（标题无机型标记时兜底）
+ * @param {{kind: 'pc'|'console'|'emulator', tag: string}|null} [preDetected] - 已算好的
+ *   detectPlatform 结果（调用方已判过 kind 时传入，免重复求值）
+ * @returns {{kind: 'pc'|'console'|'emulator', tag: string, label: string}}
+ */
+export function describePlatform(rawName, mcPlatforms, preDetected = null) {
+  const p = preDetected || detectPlatform(rawName);
+  if (p.kind === 'pc') return { kind: 'pc', tag: '', label: '' };
+  return { kind: p.kind, tag: p.tag, label: specificPlatformTag(rawName, mcPlatforms) || p.tag };
+}
+
+/**
+ * 响应字段装配（两管线同形）：platformKind = 大类（内容侧选提示文案/路由），
+ * platformTag = 徽章文案（具体机型优先）。接受两种形状：describePlatform 的
+ * {kind,label}，或手动映射项/detectPlatform 结果的 {kind,tag}（label 缺省取 tag）。
+ * Assemble the two response fields shared by both pipelines.
+ * @param {{kind: string, label?: string, tag?: string}} described
+ * @returns {{platformKind: string, platformTag: string}}
+ */
+export function platformBadgeFields(described) {
+  return { platformKind: described.kind, platformTag: described.label || described.tag || '' };
+}
+
 // v14.28.7 R4-B2（用户裁决：平台不一致最优先判推测）：移动/云游戏标记——
 // **仅供置信度判定**，不参与 detectPlatform 的管线路由（移动条目仍按 PC 走
 // 检索，只是命中同名 Steam 条目时标推测）。移动/云游戏标记同样整段匹配。

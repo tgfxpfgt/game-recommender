@@ -74,6 +74,36 @@
   // 而 content 管线死，"一半活一半死"最具迷惑性。落标记供自检卡首行 ⚠ 直示。
   // Source-tree (unbuilt) load marker: SW/pages work but the content pipeline
   // (preact bare specifier) cannot — the self-check card surfaces this.
+  // v14.43.1（铁律 15：机制必须绑定可见输出）：此前只写存储标记 + console.error
+  // ——v14.39.0 坏包事件中用户装载了源码树形态的 zip，列表徽章 0 个而自检卡全绿，
+  // 没人会开 DevTools 看 console。升级为页面可见横幅（复用更新提示条的 DOM 写法：
+  // createElement + textContent，零 innerHTML），按钮直达自检页。可关闭；刷新后
+  // 仍会出现——问题未解决就不该消失。
+  // Visible banner for unbuilt (source-tree) loads — a log-only guard is invisible
+  // to users; the button opens the dashboard self-check card.
+  function showSourceTreeBanner() {
+    try {
+      if (document.getElementById('gr-sourcetree-banner')) return;
+      const banner = document.createElement('div');
+      banner.id = 'gr-sourcetree-banner';
+      banner.textContent =
+        '游戏雷达：扩展被装载自未构建的源码目录，本站的评分/推荐功能不可用。请下载发布包，并加载其中的 dist 文件夹。';
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.textContent = '打开自检页';
+      open.addEventListener('click', () => window.open(chrome.runtime.getURL('dashboard/dashboard.html'), '_blank'));
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'gr-update-close';
+      close.textContent = '✕';
+      close.addEventListener('click', () => banner.remove());
+      banner.appendChild(open);
+      banner.appendChild(close);
+      (document.documentElement || document.body).appendChild(banner);
+    } catch {
+      /* DOM 未就绪或样式异常时静默（console.error 仍已输出） */
+    }
+  }
   if (typeof __GR_BUNDLE__ === 'undefined' || !__GR_BUNDLE__) {
     try {
       chrome.storage.local.set({ sourceTreeLoad: { time: Date.now(), ver: chrome.runtime.getManifest().version } });
@@ -84,6 +114,7 @@
       '[游戏雷达] ⚠ 检测到扩展装载自源码树（未构建）——列表/详情/徽章管线不可用。' +
         '请在 chrome://extensions 加载 dist/ 目录（构建产物），而非仓库根目录。'
     );
+    showSourceTreeBanner();
   }
 
   /** @type {Record<string, () => Promise<any>>|null} */

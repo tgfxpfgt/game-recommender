@@ -14,10 +14,11 @@ import { fileURLToPath } from 'node:url';
 
 const SECTION_DIR = path.dirname(fileURLToPath(import.meta.url)); // tests/e2e/
 export const TESTS_DIR = path.resolve(SECTION_DIR, '..'); // tests/
-// v15 绿地阶段 0：扩展根路径可被 GR_EXTENSION_DIR 覆盖（默认项目根 = 源模式；
-// e2e:dist 传 'dist' = 构建产物被测）。
+// v15 绿地阶段 0：扩展根路径可被 GR_EXTENSION_DIR 覆盖（helpers 自身缺省 =
+// 项目根；现役入口 e2e:pw 经 playwright.config.mjs 默认注入 'dist' = 构建产物
+// 被测，visual-regression.mjs 自身缺省同为 'dist'）。
 // Extension root override: GR_EXTENSION_DIR (e.g. 'dist') selects the built
-// output as the extension under test; default stays the unpacked source root.
+// output as the extension under test; the helper default stays the unpacked source root.
 export const EXTENSION_DIR = path.resolve(TESTS_DIR, '..', process.env.GR_EXTENSION_DIR || '.');
 export const FIXTURE = path.join(TESTS_DIR, 'fixtures', 'list-page.html');
 export const USER_DATA_DIR = path.join(TESTS_DIR, '.e2e-profile');
@@ -42,8 +43,8 @@ const FIXTURES_DIR = path.join(TESTS_DIR, 'fixtures', 'http');
 // cn.bing.com（v14.2 Bing 兜底）漏拦使解析结果随真网络漂移。三者入 MOCK 后
 // 未命中 404=空结果非失败（HTTP 语义），检索 miss 全部走"未找到"徽章，
 // 批次流程恢复确定性。route() 对扩展 SW 发起的请求同样生效（ISteamNews
-// 未命中警告实证）；测试时必须显式 E2E_MOCK=1（gate 已带，裸 npm run e2e
-// 为真网络模式——MOCK 未装时全部请求走真实网络）。
+// 未命中警告实证）；测试时必须显式 E2E_MOCK=1（gate 已带；E2E_MOCK=0 走真网络——
+// MOCK 未装时全部请求走真实网络，受外网延迟影响偶发超时，不进门禁）。
 // v14.8.1: close three real-network leaks — appreviews + store-page fallback
 // (previously only /api/ was intercepted; accidental real-network success died
 // with Steam's appreviews 302 change → anomaly cascade → no badges) and

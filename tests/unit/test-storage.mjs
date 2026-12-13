@@ -223,6 +223,33 @@ test('undefined 值跳过', () => {
 test('新增键保留', () => {
   expect(setMod.deepMergeSettings(defaults, { maxScanLinks: 1000 }).maxScanLinks).toEqual(1000);
 });
+// ---- v14.43.1（复审 P3-7）：数组/对象形态判等 ----
+test('数组与对象形态判等：{} 不能顶掉默认 []，[] 不能顶掉默认 {}', () => {
+  const d = { list: [1, 2], group: { a: 1 } };
+  // typeof {} === typeof [] === 'object'——旧实现此处会放行
+  expect(JSON.stringify(setMod.deepMergeSettings(d, { list: { 0: 9 } }).list)).toEqual('[1,2]');
+  expect(JSON.stringify(setMod.deepMergeSettings(d, { group: [1, 2] }).group)).toEqual('{"a":1}');
+  expect(JSON.stringify(setMod.deepMergeSettings(d, { list: [3] }).list)).toEqual('[3]');
+});
+// ---- v14.43.1（复审 P3-5 / P3-4）：顶层键白名单 + getSettings 返回副本 ----
+test('saveSettings 表外顶层键不落盘；getSettings 返回副本且不透出存量表外键', async () => {
+  storage._reset({ settings: { enabled: true, __rogueKey: 'legacy' } });
+  // 5s 缓存可能已被本套件更早的用例经同一模块实例预热（实测预热即假绿）——
+  // 必须先失效再读，保证断言打到"存量脏读"路径
+  setMod.resetSettingsCache();
+  const s1 = await setMod.getSettings();
+  expect('__rogueKey' in s1).toEqual(false); // 存量脏读：表外键不出现在结果中
+  expect(s1.enabled).toEqual(true);
+  // P3-4：就地修改不污染缓存（旧实现直接交出缓存对象本身）
+  s1.enabled = false;
+  expect((await setMod.getSettings()).enabled).toEqual(true);
+  // P3-5：SAVE_SETTINGS 任意键整包落盘 → 表外键被丢弃
+  await setMod.saveSettings({ enabled: true, __evilKey: 'x' });
+  const persisted = /** @type {any} */ (storage._dump()).settings;
+  expect('__evilKey' in persisted).toEqual(false);
+  expect('__rogueKey' in persisted).toEqual(false);
+  expect(persisted.enabled).toEqual(true);
+});
 
 // 注：不 restore chrome——learned-noise 等模块的防抖写入可能延迟到恢复后
 // 才触发（与旧 test-wrong-reports 行为一致；run-tests 后续套件各自安装）

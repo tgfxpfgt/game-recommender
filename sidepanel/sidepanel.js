@@ -232,12 +232,14 @@
           null,
           active.map((/** @type {any} */ g, /** @type {number} */ i) => {
             const store = String(g.platformName || g.platform || '').slice(0, 12);
+            // v14.43.1（F4）：领取链接过 safeHref 协议白名单（非 http(s) 不渲染链接）
+            const claimHref = safeHref(g.url);
             return PP.h(
               'div',
               { class: 'sp-free', key: String(g.url || i) },
               PP.h('span', { class: 'tag' }, '[' + store + ']'),
               PP.h('b', null, String(g.title)),
-              g.url ? PP.h('a', { href: String(g.url), target: '_blank', rel: 'noopener' }, '领取 ↗') : null
+              claimHref ? PP.h('a', { href: claimHref, target: '_blank', rel: 'noopener' }, '领取 ↗') : null
             );
           })
         ),
