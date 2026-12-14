@@ -18,11 +18,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GENERATED_ARTIFACTS } from './generated-artifacts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_REL = 'docs/modules/INDEX.md';
 // 索引覆盖的模块目录（其余目录的 stub-ok 标记视为"未登记"）
 // 覆盖所有随包发布的 JS（含页面层）；lib/vendor 是第三方代码，扫描时跳过。
+// v14.43.2：构建生成物（scripts/generated-artifacts.mjs 登记）跳过——
+// 它们不随源码入库，纳入索引会让模块数随"本机是否 build 过"漂移。
 export const SCAN_DIRS = [
   'background',
   'content',
@@ -161,6 +164,10 @@ export function buildIndex() {
 
   for (const abs of files) {
     const rel = path.relative(ROOT, abs).replace(/\\/g, '/');
+    // v14.43.2（F8 续）：构建产物不入索引——它只在 `npm run build` 后存在，
+    // 干净检出（CI）没有，模块数会 190/189 漂移。登记表单源见
+    // scripts/generated-artifacts.mjs。
+    if (GENERATED_ARTIFACTS.has(rel)) continue;
     const src = fs.readFileSync(abs, 'utf-8');
     const head = headerLines(src);
     const inv = pickInvariants(src);

@@ -28,6 +28,8 @@ import {
 } from '../../scripts/test-changed.mjs';
 import { computeNewFiles } from '../../scripts/coverage-gate.mjs';
 import { classifyMissingRef } from '../../scripts/check-referenced-paths.mjs';
+import { GENERATED_ARTIFACTS } from '../../scripts/generated-artifacts.mjs';
+import { buildIndex } from '../../scripts/gen-module-index.mjs';
 import { bootSmokeVerdict } from '../helpers/boot-smoke.mjs';
 
 const tmpDirs = [];
@@ -225,6 +227,31 @@ describe('引用路径门禁 / check:refs 生成物豁免（v14.43.2）', () => 
     });
     expect(v.verdict).toBe('stale-generator');
     expect(v.reason).toMatch(/不可读/);
+  });
+});
+
+describe('模块索引生成物豁免 / check:modules 干净检出一致（v14.43.2 续）', () => {
+  // 事故：gen-module-index 扫 shared/ 时把 npm run build 的产物也算作模块——
+  // 本机 build 过 190，CI 干净检出 189，INDEX.md 随环境漂移。
+  test('索引文本不含任何登记生成物的行', () => {
+    const { text } = buildIndex();
+    for (const rel of GENERATED_ARTIFACTS.keys()) {
+      expect(text).not.toContain(`\`${rel}\``);
+    }
+  });
+
+  test('声明模块数 = 表格实际行数（防生成器计数与行数脱钩）', () => {
+    const { text, modules } = buildIndex();
+    const modulePart = text.split('## 豁免登记')[0]; // 豁免表也是两列 `| \`file\` |`，必须切掉
+    const rows = modulePart.split('\n').filter((l) => /^\| `[^`]+` \|/.test(l)).length;
+    expect(modules).toBe(rows);
+  });
+
+  test('生成物登记必须带 generator + reason（裸登记视为腐烂）', () => {
+    for (const [rel, meta] of GENERATED_ARTIFACTS) {
+      expect(meta.generator, rel).toMatch(/^scripts\/.+\.mjs$/);
+      expect(meta.reason, rel).toBeTruthy();
+    }
   });
 });
 

@@ -62,18 +62,12 @@ const ALLOWLIST = new Map([
   ]
 ]);
 
-// 构建生成物：干净检出（CI）按设计不存在，但**必须**能在生成脚本里找到产出痕迹，
-// 否则豁免会随脚本改动悄悄腐烂——v14.43.0 前此门禁只在有 dist 的开发者工作区
-// 通过（本机 build 过 → 文件在），push 到 CI 干净检出即判红（v14.43.1 后补）。
-export const GENERATED_ARTIFACTS = new Map([
-  [
-    'shared/preact-globals.js',
-    {
-      generator: 'scripts/build.mjs',
-      reason: 'esbuild 产出的 preact 同步垫片 IIFE（源 = scripts/vendor-preact.mjs），npm run build 时写出'
-    }
-  ]
-]);
+// 构建生成物：登记表单源见 scripts/generated-artifacts.mjs（check:modules 共用）。
+// 干净检出（CI）按设计不存在，但**必须**能在生成脚本里找到产出痕迹，否则豁免
+// 会随脚本改动悄悄腐烂——v14.43.0 前此门禁只在有 dist 的开发者工作区通过
+// （本机 build 过 → 文件在），push 到 CI 干净检出即判红（v14.43.1 后补）。
+export { GENERATED_ARTIFACTS } from './generated-artifacts.mjs';
+import { GENERATED_ARTIFACTS } from './generated-artifacts.mjs';
 
 const ROOT_DIR = ROOT;
 

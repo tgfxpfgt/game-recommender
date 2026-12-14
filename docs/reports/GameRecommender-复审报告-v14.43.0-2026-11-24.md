@@ -403,3 +403,10 @@ npm 11 或重建锁文件绕开）。bump 脚本改为五处同步（含锁文�
 剩余观察：CI 首跑后的 static-gates 全量缺陷回放在 GitHub runner 上的耗时尚未有基线，若逼近作业
 上限再按"隔离实测 → 重锁"处理；`test:timed` 预算已按 CI 实测（该步 112 秒）重锁为 150 秒。
 
+**二次运行（run `49234252701`，main@24ef9c5）**：test / release-smoke / security 绿（打包修复与 audit 清零
+生效），static-gates 仍在 1 秒内红——同一"门禁结论依赖 build 产物"族：`check:modules` 的模块索引
+把 `shared/preact-globals.js` 也算作模块（本机 build 过 = 190，CI 干净检出 = 189）。处置：生成物登记表
+收为单源 `scripts/generated-artifacts.mjs`（引用检查与模块索引共用），`gen-module-index` 跳过登记路径，
+重建索引（189 模块 / 不变式 5 / 豁免 0），并补 3 条单测（索引不含生成物行、声明模块数 = 表格行数、
+登记项必须带 generator + reason）。教训强化：任何"扫描仓库目录"的门禁都必须显式声明对构建产物的口径。
+

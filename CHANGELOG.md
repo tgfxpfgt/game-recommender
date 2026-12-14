@@ -5,11 +5,14 @@
 ### v14.43.2（CI 四项作业失败修复与依赖安全更新，2026-12-14）
 
 - CI 静态门禁：引用路径检查对构建产物（shared/preact-globals.js）改为生成物豁免，并校验生成脚本仍产出该文件——此前本机 build 过所以绿，CI 干净检出必红
+- CI 静态门禁二连修：模块索引不再把同一构建产物算作模块（本机 build 过 190、CI 干净检出 189，check:modules 必红）；生成物登记表收为单源 scripts/generated-artifacts.mjs，索引与引用检查共用
 - CI 发布冒烟作业补上打包步骤（先 npm run package，再验 zip 与 dist 逐字节一致 + 真实 Chromium 实装）
 - 依赖安全：vitest / @vitest/coverage-v8 升至 4.1.12，vite 8.4.2、js-yaml 4.3.3、cross-spawn 7.1.2、brace-expansion 1.1.22、source-map-js 1.3.0（npm audit 8 漏洞含 1 critical → 0）
 - 看门狗软阈值单测放宽计时容差（Node 计时器可比设定值早约 1ms 触发，CI 实测 19ms/20ms 边界偶发红）
 - CI 测试耗时预算按实测重锁 90 → 150 秒（该步测单进程全量 vitest，2026-12-14 CI 实测 112 秒；本地 Windows 约 170–178 秒，只按 CI 口径锁）
 - bump 脚本同步 package-lock.json 根 name/version（此前锁文件停在 v14.35.0，npm 10 在该状态下 install/update 直接崩溃）；新增版本同步单测
+
+**完整发版（2026-12-14，tag+release，zip 上线）**：全量门禁终态 545.5 秒（预算 1185 秒）全绿；发布包 57 文件 / 521,756 字节 / sha256 `2568a0ce…485`，真实 Chromium 实装验收徽章 8 个；**安全深度扫描 seal `sha256:dc1e02935fd9633fec6d80ea7e21321a1f91401f166b9d3b06be61700cb393c2`**（Semgrep OSS 1.185.0 + eslint-plugin-security，294 规则 / 425 文件 / 15 findings 全数定性误报，报告 docs/reports/security-scan-v14.43.2/）
 
 ### v14.43.1（发布链修复与门禁有效性收口，2026-12-14）
 

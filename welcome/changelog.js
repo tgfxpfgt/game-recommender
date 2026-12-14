@@ -20,6 +20,7 @@
         date: '2026-12-14',
         items: [
           'CI 静态门禁：引用路径检查对构建产物（shared/preact-globals.js）改为生成物豁免，并校验生成脚本仍产出该文件——此前本机 build 过所以绿，CI 干净检出必红',
+          'CI 静态门禁二连修：模块索引不再把同一构建产物算作模块（本机 build 过 190、CI 干净检出 189，check:modules 必红）；生成物登记表收为单源 scripts/generated-artifacts.mjs，索引与引用检查共用',
           'CI 发布冒烟作业补上打包步骤（先 npm run package，再验 zip 与 dist 逐字节一致 + 真实 Chromium 实装）',
           '依赖安全：vitest / @vitest/coverage-v8 升至 4.1.12，vite 8.4.2、js-yaml 4.3.3、cross-spawn 7.1.2、brace-expansion 1.1.22、source-map-js 1.3.0（npm audit 8 漏洞含 1 critical → 0）',
           '看门狗软阈值单测放宽计时容差（Node 计时器可比设定值早约 1ms 触发，CI 实测 19ms/20ms 边界偶发红）',

@@ -140,7 +140,7 @@ stage + 最近失败类别 + 波次进度 + 缓存命中层）。断网场景判
 ## 7. 发版批次
 
 顺序：`npm run gate`（全量）→ `npm run bump …` → `npm run package` → `npm run release:smoke` → 分步 commit → `git tag -a`/push → gh release（附 zip）→ 深度扫描 → seal 补入 notes。
-**坑**：commit/push 分步、不带管道（吞退出码事故×2）；链式命令 commit 失败必须中止；visual 基线**不含版本号**（v14.39.0 起截图前把 `#extVersion` 中性化——bump 不再漂移基线，旧"bump 后 `npm run visual -- --update`"负担已退役；仅主题/布局改动才 `--update`）；`npm run visual` 与 E2E 均验收 **dist**（源码树形态下页面 .mjs 组件静默失效，`GR_EXTENSION_DIR=.` 仅作诊断）；推送 GFW 间歇重置等 2 分钟窗口；发布前 `npm run check:ext-refs -- --refresh` 刷新外部引用锁（30 天保鲜）。**坏包教训（v14.39.0）**：zip 曾打包仓库根而非 dist 且全链路无人"解压装载"验证——现 `package` 源 = dist（`assertLoadableDist`）、`release:smoke` = zip ≡ dist 逐字节 + `package-smoke` 真实 Chromium 实装验收（列表好评率徽章 ≥1），两步在 gate:fast 与全量 gate 均执行。
+**坑**：commit/push 分步、不带管道（吞退出码事故×2）；链式命令 commit 失败必须中止；visual 基线**不含版本号**（v14.39.0 起截图前把 `#extVersion` 中性化——bump 不再漂移基线，旧"bump 后 `npm run visual -- --update`"负担已退役；仅主题/布局改动才 `--update`）；`npm run visual` 与 E2E 均验收 **dist**（源码树形态下页面 .mjs 组件静默失效，`GR_EXTENSION_DIR=.` 仅作诊断）；推送 GFW 间歇重置等 2 分钟窗口；发布前 `npm run check:ext-refs -- --refresh` 刷新外部引用锁（30 天保鲜）。**坏包教训（v14.39.0）**：zip 曾打包仓库根而非 dist 且全链路无人"解压装载"验证——现 `package` 源 = dist（`assertLoadableDist`）、`release:smoke` = zip ≡ dist 逐字节 + `package-smoke` 真实 Chromium 实装验收（列表好评率徽章 ≥1），两步在 gate:fast 与全量 gate 均执行。**生成物口径（v14.43.2 二次 CI 红）**：凡"扫描仓库目录"的门禁（check:refs / check:modules …）对 `npm run build` 产物必须有明确口径——登记单源 `scripts/generated-artifacts.mjs`，否则本机 build 过为绿、CI 干净检出为红。
 
 **深度扫描链路（2026-11-14 用户裁决 B+C）**：主源 = Semgrep OSS（`semgrep scan --config p/javascript
 --config p/owasp-top-ten --config p/secrets --config .semgrep/gr-dom-sinks.yml --json`，焦点 = 发版改动
