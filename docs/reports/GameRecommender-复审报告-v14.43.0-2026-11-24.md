@@ -335,6 +335,7 @@ npx vitest run --shard=1/2
 | k | **14 组滑块的手输框回显后为空**：`bindRangeNumberInputs` 只在滑块 input 事件后同步，首载 / 恢复默认 / 导入配置后一直为空，直到拖动滑块（真机实测 `#llmTempInput` / `#minRatingInput` 均空） | `renderSettings` 末尾 `syncRangeInputs()`；真实 range/number 元素单测 + 真机 14/14 一致 |
 | l | 设置页滑块组 `.gr-range-group` / `.gr-range-value` 没有任何样式，`.mini-input` 规则只存在于 popup.css——暗色主题下是白底原生数字框（证据截图 `ui-llm-temp-after.png`） | **未修**：涉及 19 套主题观感与 visual 基线更新，待裁决 |
 | m | **门禁收尾的耗时异常告警跨模式混比**：全量门的缺陷回放（全量范围，约 5 分钟）与快速门禁的历史（按变更面，秒级）取同一个中位数，每次全量门禁都会误报"约为近期中位数 9.7 倍"（两次全量门禁实证）——告警疲劳后真异常会被忽略 | 改为只与同模式的历史比较（`reportCostAnomalies`）；回归用例（test-cost-history，旧实现下为红）+ `cost-anomaly-cross-mode-median` |
+| n | **本地绿、CI 红的四类环境差**（v14.43.1 发版后 CI 首跑实测）：① `check:refs` 对构建产物 `shared/preact-globals.js` 的判定依赖工作区是否 build 过（本机有文件 → 绿；干净检出 → 红）；② release-smoke 作业从不打包，而 v14.43.1 起缺 zip 由"跳过"改为硬失败；③ `npm audit` 检出 8 个漏洞（dev 链路：vitest→vite/@vitest/mocker、eslint→js-yaml/cross-spawn/brace-expansion，含 1 critical）；④ `test-mechanisms` 的看门狗软阈值断言 `elapsedMs ≥ 20` 依赖计时器不早触发（CI 实测 19ms） | ① 生成物豁免 + 生成脚本举证（`classifyMissingRef`，脚本改走 isMain 守卫并有单测）；② CI 作业补 `npm run package`；③ vitest/@vitest/coverage-v8 4.1.12 + 传递依赖补丁（audit → 0）；④ 断言放宽为 15–80ms 并写明计时器可早 ~1ms；另修 `package-lock.json` 根版本自 v14.35.0 起漂移（bump 只写两处 → npm 10 arborist 崩溃），bump 改五处 + 版本同步单测。批次 = v14.43.2 |
 
 ### 9.4 仍未处理（需 owner 裁决或另行立项）
 
@@ -377,3 +378,28 @@ npx vitest run --shard=1/2
 按"先复跑排除机器负载、仍超再调基线"的纪律重锁：全量门 1185 秒；端到端测试按隔离 3 轮实测
 85.5 秒重校为 130 秒；新增文件覆盖率门按本批新增文件面实测 37.8 秒重校为 60 秒。数值与理由记在
 `scripts/suite-budgets.json` 与 spec L3。
+
+### 9.7 v14.43.1 发版与 CI 首跑（F8，2026-12-14）
+
+发版侧：commit `654c520`（114 文件）推送成功，annotated tag `v14.43.1` 推送成功，GitHub Release v14.43.1
+已创建并附 `game-recommender-v14.43.1.zip`（57 文件 / 521,142 字节 / sha256 `1da6772f…31651`，
+与本地打包一致）。CI 运行 `49140651144`（main@654c520）八个作业：test / coverage-gate / e2e / visual 绿，
+static-gates / release-smoke / security / perf 红。
+
+| 红项 | 根因（实测） | 处置（v14.43.2） |
+| --- | --- | --- |
+| static-gates | `check:refs` 判 `CONTRIBUTING.md → shared/preact-globals.js` 断链。该文件是 build 产物（.gitignore 排除），本机 build 过 → 门禁绿；CI 干净检出 → 红。"门禁结论依赖开发机状态" | 生成物豁免（`GENERATED_ARTIFACTS`）+ 必须能在生成脚本里找到产出痕迹，否则报"豁免过期"；脚本加 isMain 守卫并补 4 条单测 |
+| release-smoke | 作业只跑 `npm run release:smoke`，而 v14.43.1 起 zip 缺失由"跳过"改为硬失败（zip ≡ dist 校验需要先打包） | 作业改 `npm run package && xvfb-run -a npm run release:smoke` |
+| security | `npm audit --audit-level=high`：8 漏洞（3 moderate / 4 high / 1 critical）。链路：vitest 4.1.10 → vite 8.2.1、@vitest/mocker；eslint 9.39.5 → js-yaml 4.3.1、cross-spawn 7.0.6、brace-expansion 1.1.18 | vitest / @vitest/coverage-v8 → 4.1.12；vite 8.4.2、js-yaml 4.3.3、cross-spawn 7.1.2、brace-expansion 1.1.22、source-map-js 1.3.0；`npm audit` → 0 |
+| perf | 不是预算超限，是 `test-mechanisms` 的"withWatchdog 软阈值"断言 `elapsedMs ≥ 20` 在 CI 实测 19ms（Node 计时器可比设定值早约 1ms 触发）。此外该步预算 90 秒是 v7.3.0 的旧口径，而该步实测单进程全量 vitest 112 秒——即使断言修好也会超预算 | 断言改为 15–80ms 区间并写明依据；预算按实测重锁为 150 秒（本地 Windows 全量 170–178 秒，只按 CI 口径锁） |
+
+附带修复：`package-lock.json` 根 name/version 自 v14.35.0 起未随 bump 更新，npm 10 的 arborist 在该
+状态下执行 install/update 直接崩溃（`Cannot read properties of null (reading 'edgesOut')`，只能用
+npm 11 或重建锁文件绕开）。bump 脚本改为五处同步（含锁文件根元数据），并新增版本同步单测
+（package/manifest/lock/CHANGELOG/welcome 五处一致）。
+
+本地按 CI 口径复跑：`npm run package` → `npm run release:smoke` 通过；全量门禁 v14.43.2 终态 684.7 秒
+（预算 1185 秒）全绿，终态 zip 57 文件 / 521,670 字节 / sha256 `4224fe03…35904`，实装验收徽章 8 个。
+剩余观察：CI 首跑后的 static-gates 全量缺陷回放在 GitHub runner 上的耗时尚未有基线，若逼近作业
+上限再按"隔离实测 → 重锁"处理；`test:timed` 预算已按 CI 实测（该步 112 秒）重锁为 150 秒。
+

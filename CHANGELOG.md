@@ -2,6 +2,15 @@
 
 > v14.28.0 起从 README 拆出（README ≤ 400 行纪律，方案 P2-2）。最新条目在最上方。
 
+### v14.43.2（CI 四项作业失败修复与依赖安全更新，2026-12-14）
+
+- CI 静态门禁：引用路径检查对构建产物（shared/preact-globals.js）改为生成物豁免，并校验生成脚本仍产出该文件——此前本机 build 过所以绿，CI 干净检出必红
+- CI 发布冒烟作业补上打包步骤（先 npm run package，再验 zip 与 dist 逐字节一致 + 真实 Chromium 实装）
+- 依赖安全：vitest / @vitest/coverage-v8 升至 4.1.12，vite 8.4.2、js-yaml 4.3.3、cross-spawn 7.1.2、brace-expansion 1.1.22、source-map-js 1.3.0（npm audit 8 漏洞含 1 critical → 0）
+- 看门狗软阈值单测放宽计时容差（Node 计时器可比设定值早约 1ms 触发，CI 实测 19ms/20ms 边界偶发红）
+- CI 测试耗时预算按实测重锁 90 → 150 秒（该步测单进程全量 vitest，2026-12-14 CI 实测 112 秒；本地 Windows 约 170–178 秒，只按 CI 口径锁）
+- bump 脚本同步 package-lock.json 根 name/version（此前锁文件停在 v14.35.0，npm 10 在该状态下 install/update 直接崩溃）；新增版本同步单测
+
 ### v14.43.1（发布链修复与门禁有效性收口，2026-12-14）
 
 - P0 修复：发布包的打包源改为构建产物 dist（v14.39.0 至 v14.43.0 的 zip 实为未构建的源码目录，装载后列表/详情/徽章不可用）；release:smoke 升级为版本四处同步 + zip 与 dist 逐字节一致 + 真实 Chromium 实装验收（列表好评率徽章不少于 1 个）

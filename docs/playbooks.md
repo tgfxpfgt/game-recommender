@@ -13,7 +13,7 @@ npm run gate:fast     # 提交前唯一门禁（受影响测试自动选择；�
                       #   corpus/agents-docs/dom-sinks/ast + 缺陷回放 + 体积预算 + 打包与
                       #   实装验收（package/release-smoke）+ 步骤级墙钟预算）
 npm run verify:mutations -- --only <id>   # 修复类批次快速复核：放回缺陷必须红
-npm run bump patch|minor "标题" "要点1" ...   # 版本四处一键（manifest/package/CHANGELOG.md/welcome）
+npm run bump patch|minor "标题" "要点1" ...   # 版本五处一键（manifest/package/package-lock 根元数据/CHANGELOG.md/welcome）
 node scripts/test-changed.mjs --base <ref> [--to <ref>]   # 预演受影响测试选择
 ```
 

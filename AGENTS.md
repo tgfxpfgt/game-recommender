@@ -20,7 +20,7 @@ JSDoc 渐进类型、**noImplicitAny 三域已全清零**），在下载站页�
 npm run build       # v15 构建器：页面 concat bundle（classic 语义保真）+ content/background esbuild + styles/tokens.css 生成
 npm run gate        # 全量门禁：静态门禁群 + vitest 两阶段 + 缺陷回放全量 + E2E(MOCK) + visual + 打包/实装验收（发布触发点跑；步骤级墙钟预算 suite-budgets.json）
 npm run gate:fast   # 快速门禁：静态门禁群 + lint/typecheck + 受影响测试 + 缺陷回放（变更面）+ 棘轮 + visual（按触发面）+ 打包/实装验收 —— 每批提交前必跑
-npm run bump        # 版本四处一键 bump：npm run bump patch|minor "标题" "要点1" [要点2...]（manifest/package/CHANGELOG.md/welcome）
+npm run bump        # 版本五处一键 bump：npm run bump patch|minor "标题" "要点1" [要点2...]（manifest/package/package-lock 根元数据/CHANGELOG.md/welcome）
 npm test            # 仅 vitest（两阶段：unit → sim/integration）；E2E 验收入口 = npm run e2e:pw（MOCK+build，gate 步骤）
 npm run test:changed -- <改动文件...>  # 按变更面选测（日常批次首选，快于全量）
 npm run check:docs  # 文档版本/索引门禁；npm run clean:artifacts 清理本地生成物

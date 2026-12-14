@@ -15,7 +15,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -62,39 +62,88 @@ const ALLOWLIST = new Map([
   ]
 ]);
 
-const problems = [];
-const seen = new Set();
+// 构建生成物：干净检出（CI）按设计不存在，但**必须**能在生成脚本里找到产出痕迹，
+// 否则豁免会随脚本改动悄悄腐烂——v14.43.0 前此门禁只在有 dist 的开发者工作区
+// 通过（本机 build 过 → 文件在），push 到 CI 干净检出即判红（v14.43.1 后补）。
+export const GENERATED_ARTIFACTS = new Map([
+  [
+    'shared/preact-globals.js',
+    {
+      generator: 'scripts/build.mjs',
+      reason: 'esbuild 产出的 preact 同步垫片 IIFE（源 = scripts/vendor-preact.mjs），npm run build 时写出'
+    }
+  ]
+]);
 
-for (const rel of TARGETS) {
-  const abs = path.join(ROOT, rel);
-  if (!fs.existsSync(abs)) {
-    // 扫描目标本身缺失也是问题（文档被删/改名后门禁应提醒维护本脚本）
-    problems.push(`${rel}（扫描目标不存在，请更新 scripts/check-referenced-paths.mjs 的 TARGETS）`);
-    continue;
+const ROOT_DIR = ROOT;
+
+/**
+ * 缺失引用的三态判定（导出供单测；不依赖工作区是否 build 过）。
+ * @param {string} ref 仓库根相对路径
+ * @param {(rel: string) => string} [readFile] 读取器，默认读仓库内文件
+ * @returns {{ verdict: 'missing' | 'generated' | 'stale-generator', reason?: string }}
+ */
+export function classifyMissingRef(ref, readFile = (rel) => fs.readFileSync(path.join(ROOT_DIR, rel), 'utf-8')) {
+  const gen = GENERATED_ARTIFACTS.get(ref);
+  if (!gen) return { verdict: 'missing' };
+  let source;
+  try {
+    source = readFile(gen.generator);
+  } catch {
+    return { verdict: 'stale-generator', reason: `${gen.generator} 不可读（生成物豁免失效）` };
   }
-  const text = fs.readFileSync(abs, 'utf-8');
-  for (const re of [PATH_RE, ROOT_FILE_RE]) {
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(text)) !== null) {
-      const ref = m[1].replace(/[.,;:]+$/, '');
-      const key = `${rel} → ${ref}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (ALLOWLIST.has(ref)) continue;
-      if (!fs.existsSync(path.join(ROOT, ref))) problems.push(key);
+  const basename = ref.split('/').pop();
+  if (!source.includes(basename)) {
+    return { verdict: 'stale-generator', reason: `${gen.generator} 已不再产出 ${ref}（豁免过期）` };
+  }
+  return { verdict: 'generated', reason: gen.reason };
+}
+
+export function main() {
+  const problems = [];
+  const seen = new Set();
+
+  for (const rel of TARGETS) {
+    const abs = path.join(ROOT, rel);
+    if (!fs.existsSync(abs)) {
+      // 扫描目标本身缺失也是问题（文档被删/改名后门禁应提醒维护本脚本）
+      problems.push(`${rel}（扫描目标不存在，请更新 scripts/check-referenced-paths.mjs 的 TARGETS）`);
+      continue;
+    }
+    const text = fs.readFileSync(abs, 'utf-8');
+    for (const re of [PATH_RE, ROOT_FILE_RE]) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        const ref = m[1].replace(/[.,;:]+$/, '');
+        const key = `${rel} → ${ref}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (ALLOWLIST.has(ref)) continue;
+        if (fs.existsSync(path.join(ROOT, ref))) continue;
+        const verdict = classifyMissingRef(ref);
+        if (verdict.verdict === 'generated') continue;
+        if (verdict.verdict === 'stale-generator') {
+          problems.push(`${key}（生成物豁免过期：${verdict.reason}）`);
+          continue;
+        }
+        problems.push(key);
+      }
     }
   }
+
+  console.log(`[check:refs] 扫描 ${TARGETS.length} 个文件，引用 ${seen.size} 条`);
+
+  if (problems.length === 0) {
+    console.log('✅ 所有引用路径均存在');
+    return 0;
+  }
+
+  console.error('❌ 引用路径不存在（文档断链 / 脚本指向缺失文件）:');
+  for (const p of problems) console.error('   ' + p);
+  console.error('   → 若为有意保留的占位示例，加入本脚本 ALLOWLIST 并写明理由。');
+  return 1;
 }
 
-console.log(`[check:refs] 扫描 ${TARGETS.length} 个文件，引用 ${seen.size} 条`);
-
-if (problems.length === 0) {
-  console.log('✅ 所有引用路径均存在');
-  process.exit(0);
-}
-
-console.error('❌ 引用路径不存在（文档断链 / 脚本指向缺失文件）:');
-for (const p of problems) console.error('   ' + p);
-console.error('   → 若为有意保留的占位示例，加入本脚本 ALLOWLIST 并写明理由。');
-process.exit(1);
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) process.exit(main());

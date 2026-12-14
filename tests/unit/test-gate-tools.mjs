@@ -27,6 +27,7 @@ import {
   isSkipped
 } from '../../scripts/test-changed.mjs';
 import { computeNewFiles } from '../../scripts/coverage-gate.mjs';
+import { classifyMissingRef } from '../../scripts/check-referenced-paths.mjs';
 import { bootSmokeVerdict } from '../helpers/boot-smoke.mjs';
 
 const tmpDirs = [];
@@ -196,6 +197,34 @@ describe('启动冒烟判定 / bootSmokeVerdict（复审 P2-4）', () => {
   test('异常优先于未就绪；非数组 errors 按空处理', () => {
     expect(bootSmokeVerdict(null, true).ok).toBe(true);
     expect(bootSmokeVerdict(['boom'], false).detail).toBe('boom');
+  });
+});
+
+describe('引用路径门禁 / check:refs 生成物豁免（v14.43.2）', () => {
+  // 事故：CONTRIBUTING.md 引用构建生成物 shared/preact-globals.js，本机 build 过
+  // 所以文件存在（门禁绿），CI 干净检出不存在 → 红。豁免必须绑生成脚本当证据。
+  test('未知路径 → missing（仍按断链处理）', () => {
+    expect(classifyMissingRef('shared/definitely-absent.js', () => '')).toEqual({ verdict: 'missing' });
+  });
+
+  test('构建生成物：生成脚本确实提到该文件 → generated（干净检出按设计不存在）', () => {
+    const v = classifyMissingRef('shared/preact-globals.js');
+    expect(v.verdict).toBe('generated');
+    expect(v.reason).toMatch(/build\.mjs|esbuild/);
+  });
+
+  test('生成脚本已不再产出该文件 → stale-generator（豁免随脚本腐烂要报出来）', () => {
+    const v = classifyMissingRef('shared/preact-globals.js', () => 'console.log("build without it")');
+    expect(v.verdict).toBe('stale-generator');
+    expect(v.reason).toMatch(/不再产出/);
+  });
+
+  test('生成脚本不可读 → stale-generator（不静默放行）', () => {
+    const v = classifyMissingRef('shared/preact-globals.js', () => {
+      throw new Error('ENOENT');
+    });
+    expect(v.verdict).toBe('stale-generator');
+    expect(v.reason).toMatch(/不可读/);
   });
 });
 

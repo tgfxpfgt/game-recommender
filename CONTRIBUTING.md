@@ -80,7 +80,7 @@ npm run coverage       # vitest 覆盖率
   - `commit-msg`：提交信息 Conventional Commits 1.0.0 全量校验（规则见上文「提交信息规范」；实现在 scripts/commit-lint.mjs，v14.33.0 起替代 v4.1.2 轻量前缀检查）
   - `pre-push`：push 前跑 lint + typecheck + 受影响测试（与 gate:fast 的 vitest 步同源 scripts/test-changed.mjs；v14.29.1 变更面化，不再重复全量）
 - **依赖与密钥防线**：`npm run audit`（devDeps 漏洞）；CI security job 跑 npm audit + gitleaks（Secret 扫描）
-- **CI**（8 job，v14.43.1 现状，镜像本地 gate）：test（lint + typecheck + 类型债棘轮 + `npm test` 三阶段）；static-gates（本地静态门禁群 + 缺陷回放全量 `--scope=full` + 体积预算 + WAR 一致性）；coverage-gate（新增文件行覆盖 ≥50% + 全局覆盖率下限）；release-smoke（`npm run release:smoke`：版本四处同步 + zip ≡ dist + 真实 Chromium 实装验收，产物上传 artifact）；perf（全量 vitest ≤90s 预算）；e2e（xvfb + 固定版 Playwright Chromium，**E2E_MOCK=1 离线回放全量**，不依赖外网）；visual（**advisory 非阻断**——Windows 基线 vs Linux 字体 ~3% 均匀差，diff 上传 artifact 供人工审）；security（npm audit + gitleaks Secret 扫描）。Action 第三方引用一律钉 commit SHA。
+- **CI**（8 job，v14.43.1 现状，镜像本地 gate）：test（lint + typecheck + 类型债棘轮 + `npm test` 三阶段）；static-gates（本地静态门禁群 + 缺陷回放全量 `--scope=full` + 体积预算 + WAR 一致性）；coverage-gate（新增文件行覆盖 ≥50% + 全局覆盖率下限）；release-smoke（先 `npm run package` 再 `npm run release:smoke`：版本四处同步 + zip ≡ dist + 真实 Chromium 实装验收，产物上传 artifact）；perf（全量 vitest ≤90s 预算）；e2e（xvfb + 固定版 Playwright Chromium，**E2E_MOCK=1 离线回放全量**，不依赖外网）；visual（**advisory 非阻断**——Windows 基线 vs Linux 字体 ~3% 均匀差，diff 上传 artifact 供人工审）；security（npm audit + gitleaks Secret 扫描）。Action 第三方引用一律钉 commit SHA。
 - **发布**：以 AGENTS.md「发布流程」清单为准（gate → bump → package → release:smoke → commit/tag/push → gh release 附 zip → 深度扫描 → seal 补入）。`scripts/release.mjs` 半自动脚本**落后于现行流程、不得用于正式发版**（只 bump 两处、轻量 tag、不附 zip、门禁不含 E2E/打包——文件头有状态说明）。
 
 ## 代码约定

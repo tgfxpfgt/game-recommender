@@ -128,7 +128,11 @@ describe('mechanisms（批次1 机制工厂）', () => {
     expect(r).toEqual('done');
     expect(warns.length).toEqual(1);
     expect(warns[0].label).toEqual('gameX');
-    expect(warns[0].elapsedMs).toBeGreaterThanOrEqual(20);
+    // v14.43.2：Node 计时器允许比设定值**早**约 1ms 触发（CI 实测 19ms/20ms
+    // 边界抖动 → 本用例曾偶发红）。断言放宽到 softMs-5 并设上界，仍能区分
+    // "按阈值告警"（≈20ms）与"立即告警"（≈0ms）/"任务结束后才告警"（≥80ms）。
+    expect(warns[0].elapsedMs).toBeGreaterThanOrEqual(15);
+    expect(warns[0].elapsedMs).toBeLessThan(80);
   });
 
   it('withWatchdog：硬阈值放弃并返回超时标记，任务异常正常透传', async () => {

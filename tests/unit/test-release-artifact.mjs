@@ -14,6 +14,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { assertLoadableDist, packageDist } from '../../scripts/package.mjs';
 import {
   assertSafeEntryName,
@@ -181,5 +182,27 @@ describe('assertLoadableDist / packageDist（发布源必须是可装载的 dist
     expect(() => assertLoadableDist(path.join(dist, 'nope'), null)).toThrow(/缺 manifest\.json/);
     fs.rmSync(path.join(dist, 'background/service-worker.js'));
     expect(() => assertLoadableDist(dist, null)).toThrow(/缺 background\/service-worker\.js/);
+  });
+});
+
+describe('版本号同步 / version sync（v14.43.2：锁文件根元数据也是发布面）', () => {
+  const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+  it('package-lock.json 根 name/version 与 package.json 一致（漏同步会让 npm 10 装包崩溃）', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8'));
+    const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf-8'));
+    expect(lock.name).toBe(pkg.name);
+    expect(lock.version).toBe(pkg.version);
+    expect(lock.packages[''].version).toBe(pkg.version);
+  });
+
+  it('manifest / CHANGELOG / welcome 与 package.json 版本一致', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8'));
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf-8'));
+    const changelogMd = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf-8');
+    const welcome = fs.readFileSync(path.join(ROOT, 'welcome/changelog.js'), 'utf-8');
+    expect(manifest.version).toBe(pkg.version);
+    expect(changelogMd).toContain(`### v${pkg.version}（`);
+    expect(welcome).toContain(`ver: '${pkg.version}'`);
   });
 });

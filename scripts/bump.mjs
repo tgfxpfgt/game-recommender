@@ -1,9 +1,11 @@
 /**
- * 游戏雷达 Game Radar - 版本四处一键 bump / One-Command Version Bump
+ * 游戏雷达 Game Radar - 版本五处一键 bump / One-Command Version Bump
  *
  * v14.23.0（用户指令 2026-11-10：最小必要收敛——版本号纪律保留，机械编辑消除）：
  * 一条命令完成四处同步：manifest.json + package.json 版本号、CHANGELOG.md
  * 新条目、welcome/changelog.js 新版本块。release:smoke 机器门禁继续兜底漂移。
+ * v14.43.2：第五处 = package-lock.json 根 name/version（漏同步会让 npm 10
+ * 的 arborist 在 install/update 时崩溃，见步骤 3b）。
  * 油猴 @version 有意不动（= 移植基线，仅在功能口径同步后递增，见 AGENTS.md）。
  * v14.33.0（提交与版本规范治理，用户指令 2026-11-17）：
  *   ① 级别支持 auto 推导——从上次 bump 提交以来的提交类型按 semver 推导
@@ -20,7 +22,7 @@
  *   npm run bump major  "标题" "要点1" [要点2...]   # 架构级/破坏性
  *   尾部 --force：显式级别低于推导级别时强制放行（应仅记录理由后使用）
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -166,6 +168,20 @@ if (!mp) {
 }
 writeFileSync(pkgPath, pkg.replace(mp[0], `"version": "${version}"`));
 
+// 3b. package-lock.json 根元数据同步（v14.43.2）：只 bump manifest/package 会留下
+// 锁文件里的旧版号——实测 v14.35.0 起漂移到 v14.43.1，npm 10 的 arborist 在该
+// 状态下执行 install/update 直接崩溃（Cannot read properties of null
+// (reading 'edgesOut')），只能靠 npm 11 或重建锁文件绕开。
+// lockfile 是 JSON.stringify(obj, null, 2) + '\n' 的稳定格式（逐字节往返已验证），
+// 因此解析后回写不会产生无关 diff。
+const lockPath = path.join(ROOT, 'package-lock.json');
+if (existsSync(lockPath)) {
+  const lockJson = JSON.parse(readFileSync(lockPath, 'utf-8'));
+  lockJson.version = version;
+  if (lockJson.packages && lockJson.packages['']) lockJson.packages[''].version = version;
+  writeFileSync(lockPath, JSON.stringify(lockJson, null, 2) + '\n');
+}
+
 // 4. CHANGELOG.md：新条目插入到首个 `### v` 之前（保持倒序；v14.33.0 起条目带日期）
 const entryStart = changelogMd.indexOf('### v');
 if (entryStart < 0) {
@@ -189,8 +205,8 @@ const chEntry =
   `\n        ]\n      },`;
 writeFileSync(changelogPath, changelog.slice(0, insertAt) + chEntry + changelog.slice(insertAt));
 
-console.log(`✅ 四处同步完成 / 4-place bump done: v${version}（${level}, ${today}）`);
-console.log('   - manifest.json / package.json / CHANGELOG.md / welcome changelog');
+console.log(`✅ 五处同步完成 / 5-place bump done: v${version}（${level}, ${today}）`);
+console.log('   - manifest.json / package.json / package-lock.json / CHANGELOG.md / welcome changelog');
 console.log('   - 油猴 @version 未动（移植基线，仅功能口径同步后递增）');
 console.log(`   - 每版一 tag（版本号必须可溯 commit）：git tag v${version} && git push origin main v${version}`);
 console.log('   - 提交前跑 `npm run release:smoke` 校验四处同步（机器门禁兜底）');
