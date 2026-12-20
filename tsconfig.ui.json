@@ -23,6 +23,5 @@
     "shared/**/*.js",
     "**/*.d.ts"
   ],
-  "exclude": [
-    "shared/preact-globals.js","node_modules", "tests", "content", "background", "data", "lib"]
+  "exclude": ["shared/preact-globals.js", "node_modules", "tests", "content", "background", "data", "lib"]
 }

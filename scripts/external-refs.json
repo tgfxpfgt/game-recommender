@@ -9,9 +9,7 @@
       "repo": "jsnli/steamappidlist",
       "branch": "master",
       "path": "data/games_appid.json",
-      "usedBy": [
-        "background/core/constants.js ENDPOINTS.steamAppListDump"
-      ],
+      "usedBy": ["background/core/constants.js ENDPOINTS.steamAppListDump"],
       "validatedAt": "2026-12-12",
       "httpStatus": 200,
       "bytes": 4682772,
@@ -24,9 +22,7 @@
       "repo": "jsnli/steamappidlist",
       "branch": "master",
       "path": "data/games_appid.json",
-      "usedBy": [
-        "background/core/constants.js ENDPOINTS.steamAppListDumpFallback"
-      ],
+      "usedBy": ["background/core/constants.js ENDPOINTS.steamAppListDumpFallback"],
       "validatedAt": "2026-12-12",
       "httpStatus": 200,
       "bytes": 5155617,
@@ -38,9 +34,7 @@
       "repo": "tgfxpfgt/game-recommender",
       "branch": "main",
       "path": "userscript/game-radar.user.js",
-      "usedBy": [
-        "userscript/game-radar.user.js @updateURL/@downloadURL"
-      ],
+      "usedBy": ["userscript/game-radar.user.js @updateURL/@downloadURL"],
       "validatedAt": "2026-12-12",
       "httpStatus": 200,
       "bytes": 34591,

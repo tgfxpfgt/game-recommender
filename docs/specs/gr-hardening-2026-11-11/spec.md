@@ -132,7 +132,7 @@ failed:true, errorType:'network'}`。
 | `npm run coverage:gate`                                            | 112.3s                                                                        | 170s     | 新增文件行覆盖（跑全量测试 + 覆盖率）                       |
 | `node scripts/test-changed.mjs`（L1 批次 content/background 修复） | 102.5s                                                                        | —        | fast 的「受影响测试」步，5 related + 扫描器套件             |
 | `npm run gate:fast`                                                | 136.5 / 136.7s（两次；当次仅 docs/scripts 变更 → vitest 步跳过、visual 跳过） | 360s     | 组合口径 ≈ 136.7 + 102.5 ≈ 238.9s（含受影响测试的普通批次） |
-| `npm run gate`                                                     | 409.6s → 789.3s（v14.43.1 重锁，见下）                                       | 1185s    | 全量：vitest 两阶段 + 覆盖率快照 + E2E + visual + 打包      |
+| `npm run gate`                                                     | 409.6s → 789.3s（v14.43.1 重锁，见下）                                        | 1185s    | 全量：vitest 两阶段 + 覆盖率快照 + E2E + visual + 打包      |
 
 **v14.43.1 重锁（2026-12-12 至 12-14，仓库首次完整跑通的全量门）**：`npm run gate` 三次完整实测
 789.3s（首次，冷缓存）/ 752.9s / 731.1s，按首次实测值锁定 → cap 1185s；`e2eMock` 隔离 hyperfine

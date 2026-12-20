@@ -1,4 +1,5 @@
 BLOCKS. Scripts in this repo are reusable blocks in .blocks/. Rules:
+
 1. Check the block index below first. If a block fits, run it. If one almost fits, add a param to it.
 2. A script you would run twice, or over ~10 lines, becomes a block, not a heredoc or a /tmp file.
 3. Inputs are params. No hardcoded paths, ids, ports or dates.

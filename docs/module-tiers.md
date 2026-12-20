@@ -13,51 +13,51 @@
 
 用户天天用、坏了等于插件不可用的主链路。
 
-| 域 | 模块 |
-|---|---|
-| 内容管线 | tracker / module-manifest / module-loaders / core/messages / core/page-init / adapters/builder |
-| 列表评分 | list-batch / list-state / badges/*（三态徽章是主价值） |
-| 详情浮窗 | detail/sidebar / detail-templates / candidates |
-| 存储 | data/data-store / storage-registry / steam-cache（4 分文件） |
-| 后台管线 | steam/orchestrator-* / api-search / api-reviews / handlers / message-contract |
-| 词表 | shared/retrieval-vocab（golden+错题库双门禁） |
-| 检索词编译链 | title-parser / steam-rating-logic |
+| 域           | 模块                                                                                           |
+| ------------ | ---------------------------------------------------------------------------------------------- |
+| 内容管线     | tracker / module-manifest / module-loaders / core/messages / core/page-init / adapters/builder |
+| 列表评分     | list-batch / list-state / badges/*（三态徽章是主价值）                                         |
+| 详情浮窗     | detail/sidebar / detail-templates / candidates                                                 |
+| 存储         | data/data-store / storage-registry / steam-cache（4 分文件）                                   |
+| 后台管线     | steam/orchestrator-* / api-search / api-reviews / handlers / message-contract                  |
+| 词表         | shared/retrieval-vocab（golden+错题库双门禁）                                                  |
+| 检索词编译链 | title-parser / steam-rating-logic                                                              |
 
 ## T1 活跃（少管：改动就近测，不主动巡检）
 
 常用但故障面窄、或自愈机制完善。
 
-| 域 | 模块 |
-|---|---|
-| 浮窗/状态 | core/floats / core/status-bar / core/debug / core/common |
-| 次级详情 | sidebar-rows / inline-card / sidebar-actions / tracking |
-| 列表辅面 | list-page / xdgrid / xdgrid-panel / xdgrid-layout / filter-presets |
-| 页面 | popup* / options* / dashboard* / freegames* / sidepanel |
-| 后台辅面 | steam/cache-* / steam/api-detail / steam/api-metacritic / steam/api-spy / sites/* / freegames 后台 / recommend |
-| 共享 | escape / msg / patterns / settings-utils / ui-tokens / ui-text / themes-data / platform-detect / freegames-filter |
-| 门禁脚本 | scripts/*（gates/build/bump/视觉） |
+| 域        | 模块                                                                                                              |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| 浮窗/状态 | core/floats / core/status-bar / core/debug / core/common                                                          |
+| 次级详情  | sidebar-rows / inline-card / sidebar-actions / tracking                                                           |
+| 列表辅面  | list-page / xdgrid / xdgrid-panel / xdgrid-layout / filter-presets                                                |
+| 页面      | popup* / options* / dashboard* / freegames* / sidepanel                                                           |
+| 后台辅面  | steam/cache-* / steam/api-detail / steam/api-metacritic / steam/api-spy / sites/* / freegames 后台 / recommend    |
+| 共享      | escape / msg / patterns / settings-utils / ui-tokens / ui-text / themes-data / platform-detect / freegames-filter |
+| 门禁脚本  | scripts/*（gates/build/bump/视觉）                                                                                |
 
 ## T2 低频（默认不管：没造成负面影响不投入）
 
 偶尔用、无报障。**不主动改、不主动测**；被 T0/T1 改动波及时按波及面最小测。
 
-| 域 | 模块 |
-|---|---|
-| 引导/欢迎 | welcome / hub |
-| 次级功能 | qr-unlock / download-tracking 面板 / ical 导出 |
+| 域         | 模块                                                    |
+| ---------- | ------------------------------------------------------- |
+| 引导/欢迎  | welcome / hub                                           |
+| 次级功能   | qr-unlock / download-tracking 面板 / ical 导出          |
 | 设置深水区 | ITAD 多配置 / 周报 digest / LLM fallback / 站内搜索索引 |
-| 诊断 | diag-trace / runtimeLog / e2e-probe |
+| 诊断       | diag-trace / runtimeLog / e2e-probe                     |
 
 ## T3 冻结（不投入：保持可用，仅修真 bug）
 
 用户几乎不用或已被决策冻结。
 
-| 域 | 模块 | 冻结理由 |
-|---|---|---|
-| 油猴 | userscript/* | 用户裁决：@version 维持移植基线不随扩展递增（gap 盘点零功能缺口，2026-11-21 关账） |
-| 旧形态 | data/migrate.js | 运行期零消费（迁移已完成，兼容面保留） |
-| 深度追踪 | 行为学习详情（app-stats 高级面） | 使用频率极低，无报障 |
-| i18n/云同步/跨浏览器/规则市场/MAIN world | — | 用户裁决"明确不做"（AGENTS 历史决策） |
+| 域                                       | 模块                             | 冻结理由                                                                           |
+| ---------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------- |
+| 油猴                                     | userscript/*                     | 用户裁决：@version 维持移植基线不随扩展递增（gap 盘点零功能缺口，2026-11-21 关账） |
+| 旧形态                                   | data/migrate.js                  | 运行期零消费（迁移已完成，兼容面保留）                                             |
+| 深度追踪                                 | 行为学习详情（app-stats 高级面） | 使用频率极低，无报障                                                               |
+| i18n/云同步/跨浏览器/规则市场/MAIN world | —                                | 用户裁决"明确不做"（AGENTS 历史决策）                                              |
 
 ## 投入规则（如何按级别行事）
 
