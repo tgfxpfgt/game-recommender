@@ -1,0 +1,5 @@
+# Semgrep 扫描排除 / Semgrep scan exclusions
+# 历史报告的 HTML 精排版：正文内嵌说明片段会被 JS 解析器误解析（PartialParsing 噪声），
+# 非代码路径。Markdown / JSON 证据不在排除之列。
+# Archived HTML renderings of historical reports — not code paths.
+docs/reports/archive-html/

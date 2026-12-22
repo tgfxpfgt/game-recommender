@@ -33,6 +33,12 @@
 /**
  * 游戏雷达 Game Radar —— 油猴版（userscript/game-radar.user.js）
  *
+ * PORT_SCOPE: core-subset —— 定位：**核心子集移植**，不追求与扩展全功能同步。
+ * 范围 = 下方"由 Chrome MV3 扩展核心功能移植"所列；范围之外的能力见"与扩展的
+ * 口径差异"。@version 是移植基线（仅功能口径同步后递增），与扩展的 minor 版本差
+ * 不代表功能缺口；共享词表快照由 scripts/build-userscript.mjs 生成并有门禁兜底。
+ * Core-subset port: the version gap to the extension is by design.
+ *
  * 由 Chrome MV3 扩展核心功能移植（移植基线 v14.29.0，功能口径 = 匹配管线
  * 与徽章核心对齐扩展）：列表页好评率徽章（含推测匹配琥珀徽章）、详情页
  * Steam 信息浮窗、标题智能匹配管线（storesearch 全词扫描 + 跨词共识 +

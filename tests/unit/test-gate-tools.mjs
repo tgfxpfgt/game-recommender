@@ -13,7 +13,7 @@ import { test, expect, describe, vi, afterAll } from 'vitest';
  * integrity, side-effect-free import, and baseline fallback / fail-closed.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vitestConfig from '../../vitest.config.js';
@@ -30,6 +30,7 @@ import { computeNewFiles } from '../../scripts/coverage-gate.mjs';
 import { classifyMissingRef } from '../../scripts/check-referenced-paths.mjs';
 import { GENERATED_ARTIFACTS } from '../../scripts/generated-artifacts.mjs';
 import { buildIndex } from '../../scripts/gen-module-index.mjs';
+import { JOURNAL_DIR, beginMutation, endMutation, recoverIfStranded } from '../../scripts/mutation-journal.mjs';
 import { bootSmokeVerdict } from '../helpers/boot-smoke.mjs';
 
 const tmpDirs = [];
@@ -252,6 +253,82 @@ describe('模块索引生成物豁免 / check:modules 干净检出一致（v14.4
       expect(meta.generator, rel).toMatch(/^scripts\/.+\.mjs$/);
       expect(meta.reason, rel).toBeTruthy();
     }
+  });
+});
+
+describe('变异回放日志与硬杀自愈 / mutation journal & self-heal（v14.43.3）', () => {
+  // 事故：门禁进程被工具超时硬杀，mutation-check 的 finally / SIGINT 都不执行，
+  // background/handlers/image-fetch.js 留下一条未还原的变异，下一次门禁在 lint 处红。
+  const ORIGINAL = 'export function f() {\n  return 1;\n}\n';
+  const MUTATED = 'export function f() {\n  return 0;\n}\n';
+
+  /** 临时仓库：root/src/a.js = 原文 */
+  function makeRoot() {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'gr-mutjournal-'));
+    tmpDirs.push(root);
+    mkdirSync(path.join(root, 'src'));
+    writeFileSync(path.join(root, 'src/a.js'), ORIGINAL, 'utf-8');
+    return root;
+  }
+  const journalOf = (root) => path.join(root, JOURNAL_DIR, 'journal.json');
+  const begin = (root) => beginMutation(root, { id: 't-1', file: 'src/a.js', original: ORIGINAL, check: 'npx vitest' });
+
+  test('无日志 → 返回 null 且不创建日志目录（正常路径零副作用）', () => {
+    const root = makeRoot();
+    expect(recoverIfStranded(root)).toBeNull();
+    expect(existsSync(journalOf(root))).toBe(false);
+  });
+
+  test('begin 落盘"备份 + 日志"，end 整体清除', () => {
+    const root = makeRoot();
+    const entry = begin(root);
+    expect(entry.sha1).toMatch(/^[0-9a-f]{40}$/);
+    expect(existsSync(journalOf(root))).toBe(true);
+    expect(readFileSync(path.join(root, JOURNAL_DIR, 'original.txt'), 'utf-8')).toBe(ORIGINAL);
+    endMutation(root);
+    expect(existsSync(path.join(root, JOURNAL_DIR))).toBe(false);
+  });
+
+  test('硬杀残留（文件停在变异内容）→ 用备份还原并清日志（restored）', () => {
+    const root = makeRoot();
+    begin(root);
+    writeFileSync(path.join(root, 'src/a.js'), MUTATED, 'utf-8'); // finally 未执行的现场
+    const r = recoverIfStranded(root);
+    expect(r.verdict).toBe('restored');
+    expect(r.entry.id).toBe('t-1');
+    expect(readFileSync(path.join(root, 'src/a.js'), 'utf-8')).toBe(ORIGINAL);
+    expect(existsSync(journalOf(root))).toBe(false);
+  });
+
+  test('文件已是原文、仅日志残留 → 只清日志（clean，不改写文件）', () => {
+    const root = makeRoot();
+    begin(root);
+    let writes = 0;
+    const r = recoverIfStranded(root, undefined, () => {
+      writes += 1;
+    });
+    expect(r.verdict).toBe('clean');
+    expect(writes).toBe(0);
+    expect(existsSync(journalOf(root))).toBe(false);
+  });
+
+  test('备份损坏 → 不猜：判 unrecoverable、保持现场并保留日志（供人工核对）', () => {
+    const root = makeRoot();
+    begin(root);
+    writeFileSync(path.join(root, 'src/a.js'), MUTATED, 'utf-8');
+    writeFileSync(path.join(root, JOURNAL_DIR, 'original.txt'), 'broken backup', 'utf-8');
+    const r = recoverIfStranded(root);
+    expect(r.verdict).toBe('unrecoverable');
+    expect(readFileSync(path.join(root, 'src/a.js'), 'utf-8')).toBe(MUTATED);
+    expect(existsSync(journalOf(root))).toBe(true);
+  });
+
+  test('日志本身损坏 → corrupt（不清现场）', () => {
+    const root = makeRoot();
+    mkdirSync(path.join(root, JOURNAL_DIR), { recursive: true });
+    writeFileSync(journalOf(root), '{not json', 'utf-8');
+    expect(recoverIfStranded(root).verdict).toBe('corrupt');
+    expect(existsSync(journalOf(root))).toBe(true);
   });
 });
 

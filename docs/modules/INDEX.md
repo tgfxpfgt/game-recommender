@@ -436,7 +436,7 @@
 
 | 模块 | 职责 | 依赖 | 导出 | 不变式 |
 | --- | --- | --- | --- | --- |
-| `shared/platform-detect.js` | 非 PC 平台识别（v14.10.0，用户需求：主机/模拟器条目） | — | detectPlatform<br>specificPlatformTag<br>describePlatform<br>platformBadgeFields<br>detectOffSteamPlatform<br>trimPlatformTokens<br>…+4 | — |
+| `shared/platform-detect.js` | 非 PC 平台识别（v14.10.0，用户需求：主机/模拟器条目） | — | detectPlatform<br>specificPlatformTag<br>describePlatform<br>canonicalPlatformLabel<br>platformBadgeFields<br>detectOffSteamPlatform<br>…+5 | — |
 
 ## shared/retrieval-vocab.js
 

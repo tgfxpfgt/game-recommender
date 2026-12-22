@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { RETRIEVAL_VOCAB } from '../../shared/retrieval-vocab.js';
+import { PORT_SCOPE, SCOPE_MARK, judgeUserscriptPort } from '../../scripts/userscript-scope.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC = readFileSync(path.join(ROOT, 'userscript/game-radar.user.js'), 'utf-8');
@@ -96,6 +97,44 @@ describe('油猴脚本：头部元数据', () => {
     const gr = loadScript();
     expect(gr).toBeTruthy();
     expect(gr.version).toEqual('14.29.0');
+  });
+});
+
+describe('油猴定位与移植基线门禁 / userscript port-scope gate（v14.43.3，复审 D6）', () => {
+  // 旧口径：minor 差距 > 14 即红 → 扩展每 bump 一次 minor 门禁必红，与"核心子集
+  // 移植"的定位矛盾。新口径：定位声明 + 版本一致性阻断，差距只告警。
+  const headerVer = (SRC.match(/@version\s+(\d+\.\d+\.\d+)/) || [])[1];
+  const constVer = (SRC.match(/const SCRIPT_VERSION = '(\d+\.\d+\.\d+)'/) || [])[1];
+
+  it('脚本头注带定位声明 PORT_SCOPE: core-subset（范围显式化，消除"全功能同步"误导）', () => {
+    expect(PORT_SCOPE).toBe('core-subset');
+    expect(SRC).toContain(SCOPE_MARK);
+  });
+
+  it('真实脚本 + 当前基线：零错误；差距 14 个 minor 只告警不阻断', () => {
+    const r = judgeUserscriptPort({ headerVer, constVer, manifestVer: '14.44.0', source: SRC });
+    expect(r.errors).toEqual([]);
+    expect(r.gap).toBe(15);
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toMatch(/落后扩展 15 个 minor/);
+  });
+
+  it('头注缺定位声明 → 阻断（范围漂移必须显式发生）', () => {
+    const r = judgeUserscriptPort({ headerVer, constVer, manifestVer: '14.43.3', source: 'no mark' });
+    expect(r.errors.some((e) => e.includes('缺定位声明'))).toBe(true);
+  });
+
+  it('内部不一致 / 超前于扩展 → 阻断（口径不变）', () => {
+    const a = judgeUserscriptPort({ headerVer: '14.29.0', constVer: '14.30.0', manifestVer: '14.43.3', source: SRC });
+    expect(a.errors.some((e) => e.includes('内部不一致'))).toBe(true);
+    const b = judgeUserscriptPort({ headerVer: '14.44.0', constVer: '14.44.0', manifestVer: '14.43.3', source: SRC });
+    expect(b.errors.some((e) => e.includes('超前于 manifest'))).toBe(true);
+  });
+
+  it('差距 ≤ 3 → 连告警都没有', () => {
+    const r = judgeUserscriptPort({ headerVer, constVer, manifestVer: '14.32.9', source: SRC });
+    expect(r.warnings).toEqual([]);
+    expect(r.errors).toEqual([]);
   });
 });
 

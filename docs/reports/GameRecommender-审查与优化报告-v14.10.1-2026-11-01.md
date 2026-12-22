@@ -2,7 +2,7 @@
 
 > 审查对象：`F:\data\browser extension\game-recommender` @ `954bee4`（manifest/package **14.10.1**）
 > 审查日期：2026-11-01 · 审查方式：**运行验证优先**（实际执行 lint / typecheck / 1041 用例 / 覆盖率 / 门禁 / E2E 两轮）+ 两路并行静态专项
-> 配套精排版：同目录 `GameRecommender-审查与优化报告-v14.10.1-2026-11-01.html`
+> 配套精排版：`archive-html/GameRecommender-审查与优化报告-v14.10.1-2026-11-01.html`（v14.43.3 起历史报告的 HTML 版统一归档到 `archive-html/` 子目录）
 > 工具与模型标注：见 **第七节**（含逐项命令清单）
 
 ---

@@ -26,6 +26,9 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # v14.43.3：作业级超时（实测各作业 26–159s；默认 360 分钟——挂死会白烧额度）
+    # Per-job timeout (measured 26–159s; default is 360 min of idle burn on a hang)
+    timeout-minutes: 15
     steps:
       # v7.0.7：全历史检出——coverage:gate 需要对比 origin/main/HEAD~1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -54,6 +57,9 @@ jobs:
     # "门禁存在 ≠ 门禁有效"的反向证明此前只在开发者本机跑。
     # Static gate group (offline, deterministic) + full defect-replay.
     runs-on: ubuntu-latest
+    # v14.43.3：作业级超时（实测各作业 26–159s；默认 360 分钟——挂死会白烧额度）
+    # Per-job timeout (measured 26–159s; default is 360 min of idle burn on a hang)
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -76,6 +82,9 @@ jobs:
   coverage-gate:
     # v7.0.7 T1：新增业务文件覆盖率门槛（行覆盖 <50% 拒绝）+ 全局下限
     runs-on: ubuntu-latest
+    # v14.43.3：作业级超时（实测各作业 26–159s；默认 360 分钟——挂死会白烧额度）
+    # Per-job timeout (measured 26–159s; default is 360 min of idle burn on a hang)
+    timeout-minutes: 15
     needs: [test]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -98,6 +107,9 @@ jobs:
     #（真实 Chromium：SW 就绪 / 设置往返 / 列表好评率徽章 ≥1）。xvfb 提供有头
     # 复核通道（package-smoke 默认无头，失败自动改有头复核一次）。
     runs-on: ubuntu-latest
+    # v14.43.3：作业级超时（实测各作业 26–159s；默认 360 分钟——挂死会白烧额度）
+    # Per-job timeout (measured 26–159s; default is 360 min of idle burn on a hang)
+    timeout-minutes: 15
     needs: [test]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -128,6 +140,9 @@ jobs:
     #（单进程全量 vitest，含 npx 启动）；本地 Windows 全量约 170–178 秒，比
     # Linux runner 慢约 1.6×，故本预算只按 CI 口径锁，不要求本地复现。
     runs-on: ubuntu-latest
+    # v14.43.3：作业级超时（实测各作业 26–159s；默认 360 分钟——挂死会白烧额度）
+    # Per-job timeout (measured 26–159s; default is 360 min of idle burn on a hang)
+    timeout-minutes: 15
     needs: [coverage-gate]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -147,6 +162,9 @@ jobs:
     # v14.36.0：验收入口 = `npm run e2e:pw`（@playwright/test runner，内聚 build，
     # 验收对象 = dist 产物）
     runs-on: ubuntu-latest
+    # v14.43.3：作业级超时（实测各作业 26–159s；默认 360 分钟——挂死会白烧额度）
+    # Per-job timeout (measured 26–159s; default is 360 min of idle burn on a hang)
+    timeout-minutes: 15
     needs: [coverage-gate]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -183,6 +201,9 @@ jobs:
     # permanent, so the E4 escalation dead-locked CI red. The authoritative gate
     # is the local Windows visual step in gate:fast.
     runs-on: ubuntu-latest
+    # v14.43.3：作业级超时（实测各作业 26–159s；默认 360 分钟——挂死会白烧额度）
+    # Per-job timeout (measured 26–159s; default is 360 min of idle burn on a hang)
+    timeout-minutes: 15
     needs: [coverage-gate]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -208,6 +229,9 @@ jobs:
   security:
     # v7.0.7 S1/S2：依赖漏洞审计 + Secret 泄漏扫描（密钥/Token 防泄漏防线）
     runs-on: ubuntu-latest
+    # v14.43.3：作业级超时（实测各作业 26–159s；默认 360 分钟——挂死会白烧额度）
+    # Per-job timeout (measured 26–159s; default is 360 min of idle burn on a hang)
+    timeout-minutes: 15
     needs: test
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

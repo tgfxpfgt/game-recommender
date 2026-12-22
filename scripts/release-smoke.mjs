@@ -8,7 +8,8 @@
  *   ① manifest.version == package.json.version
  *   ② CHANGELOG.md 头条版本 == manifest.version（v14.28.0 起版本流水自 README 拆出）
  *   ③ welcome/changelog.js 头条版本 == manifest.version
- *   ④ 油猴 @version == 脚本内 SCRIPT_VERSION（内部一致）且 ≤ manifest.version
+ *   ④ 油猴 @version == 脚本内 SCRIPT_VERSION（内部一致）且 ≤ manifest.version，
+ *      且头注带定位声明 PORT_SCOPE: core-subset（v14.43.3，判定单源 userscript-scope.mjs）
  *   ⑤ release zip 存在且**逐字节等于 dist/**（根部含 manifest/SW/tracker，
  *      无源码树标记；v14.43.1 起由 scripts/zip.mjs 读回校验）
  * Run: node scripts/release-smoke.mjs（发版流程 package 之后；CI release-smoke job 同源调用）
@@ -17,6 +18,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyZipMatchesDir } from './zip.mjs';
+import { judgeUserscriptPort } from './userscript-scope.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const errors = [];
@@ -52,7 +54,7 @@ if (!changelogHead) {
   );
 }
 
-// ④ 油猴脚本：内部一致 + 不超前于 manifest
+// ④ 油猴脚本：内部一致 + 不超前于 manifest + 定位声明（判定单源 userscript-scope.mjs）
 const userscriptPath = path.join(ROOT, 'userscript/game-radar.user.js');
 if (!existsSync(userscriptPath)) {
   errors.push('userscript/game-radar.user.js 缺失');
@@ -60,26 +62,13 @@ if (!existsSync(userscriptPath)) {
   const us = readFileSync(userscriptPath, 'utf-8');
   const headerVer = (us.match(/@version\s+(\d+\.\d+\.\d+)/) || [])[1];
   const constVer = (us.match(/const SCRIPT_VERSION = '(\d+\.\d+\.\d+)'/) || [])[1];
-  if (!headerVer) errors.push('油猴脚本缺 @version');
-  if (constVer !== headerVer) {
-    errors.push(`油猴 SCRIPT_VERSION (${constVer}) != @version (${headerVer})——内部不一致`);
-  }
-  if (headerVer && cmpVer(headerVer, ver) > 0) {
-    errors.push(`油猴 @version (${headerVer}) 超前于 manifest (${ver})——油猴移植基线不得高于扩展当前版`);
-  }
-  // ⑥ v14.28.0（S3 P2-18 / M-7）：移植基线差距门禁
-  // 油猴 @version 是"移植基线"（AGENTS：≠ 扩展 patch 联动），差距天然存在；
-  // 本门禁只防差距继续扩大：>3 minor 告警，> 基线（实测锁定值）失败。基线随
-  // "功能口径同步"下降，不下调（防止用放宽阈值掩盖漂移）。
-  const USERSCRIPT_GAP_BASELINE = 14;
-  if (headerVer) {
-    const gap = minorIndexOf(ver) - minorIndexOf(headerVer);
-    if (gap > USERSCRIPT_GAP_BASELINE) {
-      errors.push(`油猴移植基线落后 ${gap} 个 minor（> 基线 ${USERSCRIPT_GAP_BASELINE}）——须同步 shared 纯逻辑快照`);
-    } else if (gap > 3) {
-      console.warn(`⚠️ 油猴移植基线落后 ${gap} 个 minor（> 3，未超基线 ${USERSCRIPT_GAP_BASELINE}）——建议排期同步`);
-    }
-  }
+  // v14.43.3（复审 D6 落实）：油猴定位 = 核心子集移植——门禁口径由"minor 差距
+  // 超上限即红"改为"定位声明必须存在 + 版本内部一致且不超前"，差距只告警
+  //（旧口径等价于要求油猴随扩展每个 minor 联动，与核心子集定位矛盾，且每到
+  // minor bump 必红）。
+  const port = judgeUserscriptPort({ headerVer, constVer, manifestVer: ver, source: us });
+  errors.push(...port.errors);
+  for (const w of port.warnings) console.warn(`⚠️ ${w}`);
 }
 
 // ⑤ release zip（存在时校验内容；package 之前运行则跳过并提示）
@@ -95,23 +84,6 @@ if (!existsSync(zipPath)) {
   const { errors: zipErrors, names } = verifyZipMatchesDir(readFileSync(zipPath), path.join(ROOT, 'dist'));
   errors.push(...zipErrors);
   if (zipErrors.length === 0) console.log(`✓ release zip 与 dist 逐字节一致（${names.length} 个条目）`);
-}
-
-/** 单调 minor 序号（major*1000+minor），用于油猴移植基线差距 / minor index */
-function minorIndexOf(v) {
-  const [ma, mi] = String(v).split('.').map(Number);
-  return (ma || 0) * 1000 + (mi || 0);
-}
-
-/** 版本三元组比较：a>b → 1，a<b → -1，相等 → 0 */
-function cmpVer(a, b) {
-  const pa = String(a).split('.').map(Number);
-  const pb = String(b).split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i] || 0) > (pb[i] || 0)) return 1;
-    if ((pa[i] || 0) < (pb[i] || 0)) return -1;
-  }
-  return 0;
 }
 
 if (errors.length > 0) {

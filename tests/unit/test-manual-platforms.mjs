@@ -109,7 +109,8 @@ describe('SET_MANUAL_PLATFORM 处理器全链（v14.19.0）', () => {
         rawTitle: '宝可梦传说 阿尔宙斯|v1.1.1|官方中文|Pokemon Legends: Arceus'
       });
       expect(resp && resp.success).toBe(true);
-      expect(resp && resp.tag).toEqual('Switch');
+      // v14.43.3：徽章文案与自动识别短码统一（Switch → NS）
+      expect(resp && resp.tag).toEqual('NS');
       expect(resp && resp.mcScore).toEqual(91);
       const entry = await manualPlatforms.getManualPlatform(
         '宝可梦传说 阿尔宙斯|v1.1.1|官方中文|Pokemon Legends Arceus'
@@ -161,7 +162,8 @@ describe('管线消费映射（v14.19.0）', () => {
         ignoreNegativeCache: true
       });
       expect(r && r.mcScore).toEqual(96);
-      expect(r && r.platformTag).toEqual('Switch');
+      // v14.43.3：存量映射 entry.tag 仍是旧文案 'Switch'（数据不改写），响应装配时归一为短码
+      expect(r && r.platformTag).toEqual('NS');
       expect(r && r.appId).toEqual(null);
     } finally {
       restore();
@@ -183,6 +185,7 @@ describe('管线消费映射（v14.19.0）', () => {
     });
     const mcHit = await orchestratorList.getSteamRatingsFromCacheOnly('宝可梦 朱紫|官方中文', {});
     expect(mcHit && mcHit.mcScore).toEqual(72);
+    expect(mcHit && mcHit.platformTag).toEqual('NS'); // v14.43.3：存量 'Switch' 归一
     const emuHit = await orchestratorList.getSteamRatingsFromCacheOnly('某主机游戏|整合包', {});
     expect(emuHit && emuHit.platformOnly).toBe(true);
     expect(emuHit && emuHit.platformTag).toEqual('模拟器');
@@ -220,6 +223,51 @@ describe('管线消费映射（v14.19.0）', () => {
 });
 
 // ============ v14.20.0：全主机厂商机型（任天堂/索尼/微软/世嘉 + 通用） ============
+describe('手动映射徽章文案与自动识别短码同源（v14.43.3，复审 §9.4）', () => {
+  test('重叠机型：标题标记自动识别的短码 == 手动选项 tag（两套词表不得再分叉）', async () => {
+    const { specificPlatformTag, resolveManualPlatformOption } = await import('../../shared/platform-detect.js');
+    // [标题机型标记（自动识别入口）, 手动选项 id]——自动识别对同一机型给出的徽章
+    // 文案必须与用户手动声明后的徽章一致
+    const pairs = [
+      ['switch', 'switch'],
+      ['switch2', 'switch2'],
+      ['ps5', 'ps5'],
+      ['ps4', 'ps4'],
+      ['ps3', 'ps3'],
+      ['ps2', 'ps2'],
+      ['psv', 'psv'],
+      ['psp', 'psp'],
+      ['xboxone', 'xboxone'],
+      ['xbox360', 'xbox360'],
+      ['wiiu', 'wiiu'],
+      ['wii', 'wii'],
+      ['3ds', '3ds'],
+      ['nds', 'nds']
+    ];
+    for (const [marker, id] of pairs) {
+      const auto = specificPlatformTag(`某游戏|${marker}`, null);
+      const manual = resolveManualPlatformOption(id);
+      expect(manual).not.toEqual(null);
+      expect(auto).toEqual(manual && manual.tag);
+    }
+  });
+
+  test('历史手动映射别名在响应装配时归一，未知文案原样透传（用户数据不改写）', async () => {
+    const { canonicalPlatformLabel, platformBadgeFields } = await import('../../shared/platform-detect.js');
+    expect(canonicalPlatformLabel('Switch')).toEqual('NS');
+    expect(canonicalPlatformLabel('Switch2')).toEqual('NS2');
+    expect(canonicalPlatformLabel('XboxOne')).toEqual('X1');
+    expect(canonicalPlatformLabel('Xbox360')).toEqual('X360');
+    expect(canonicalPlatformLabel('PS5')).toEqual('PS5');
+    expect(canonicalPlatformLabel('模拟器')).toEqual('模拟器');
+    expect(canonicalPlatformLabel('')).toEqual('');
+    expect(platformBadgeFields({ kind: 'console', tag: 'Switch' })).toEqual({
+      platformKind: 'console',
+      platformTag: 'NS'
+    });
+  });
+});
+
 describe('MANUAL_PLATFORM_OPTIONS 全主机名册（v14.20.0）', () => {
   test('名册完整性：id 唯一/≤20 字符/每项经 resolve 命中/厂商字段齐备', async () => {
     const { MANUAL_PLATFORM_OPTIONS, MANUAL_PLATFORM_BRANDS, resolveManualPlatformOption } =

@@ -226,7 +226,12 @@ export const BUDGETS = {
   // v14.43.1 re-lock: SW graph +18.7KB / +1 file (image-fetch clamps + streaming,
   // per-hop credential stripping, LLM endpoint admission + probe action, settings
   // whitelist / deep copy, new shared/site-host.js single source); no dead code.
-  swGraphBytes: 1043281,
+  // v14.43.3：SW 图 1,044,165B（+884B = platform-detect 的 canonicalPlatformLabel
+  // 归一单源 + 历史文案别名表，手动映射徽章与自动识别短码统一）。按实测重锁
+  //（新增一致性能力，无冗余代码）。
+  // v14.43.3 re-lock: SW graph +884B (canonicalPlatformLabel + legacy-label
+  // aliases in platform-detect); no dead code.
+  swGraphBytes: 1044165,
   swGraphFiles: 110,
   // v14.42.8 防呆批（+1KB 静态注入）：tracker 源模式守卫（console.error +
   // storage 标记）+ 自检卡源码树装载 ⚠ 首行——用户实证仓库根装载自检全绿
@@ -270,7 +275,11 @@ export const BUDGETS = {
   // 仍在预算内。按实测重锁（新增能力，无冗余代码）。
   // v14.43.1 re-lock: detail closure +9.5KB (site-host / safeHref wiring,
   // platform vocab + kind detection, tracker banner); list closure within budget.
-  closureBytes: 368075
+  // v14.43.3：detail 闭包 368,959B（+884B，同 SW 图——platform-detect 归一单源
+  // 随平台标注进入详情闭包）；list 闭包 344,158B 未变。按实测重锁。
+  // v14.43.3 re-lock: detail closure +884B (same platform-detect source);
+  // list closure unchanged.
+  closureBytes: 368959
 };
 
 const STATIC_IMPORT_RE = /(?:import|export)[^'"`;]*?from\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]/g;

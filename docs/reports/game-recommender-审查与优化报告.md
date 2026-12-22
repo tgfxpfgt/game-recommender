@@ -2,7 +2,7 @@
 
 > 审查对象：`F:\data\browser extension\game-recommender` v14.9.1（Chrome MV3，零构建）· 2026-10-31 → 11-01
 > 方式：四路并行静态审计（架构 / 安全 / 功能数据流 / 质量 UX）+ 独立行号级复核 · 全链路模型 **zai/zai_auto**（AutoGLM），编排 AutoClaw（OpenClaw 2026.6.8）
-> 配套精排版报告：同目录 `game-recommender-审查与优化报告.html`
+> 配套精排版报告：`archive-html/game-recommender-审查与优化报告.html`（v14.43.3 起历史报告的 HTML 版统一归档到 `archive-html/` 子目录）
 
 ## 一、执行摘要
 

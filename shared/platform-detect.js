@@ -407,6 +407,21 @@ export function describePlatform(rawName, mcPlatforms, preDetected = null) {
   return { kind: p.kind, tag: p.tag, label: specificPlatformTag(rawName, mcPlatforms) || p.tag };
 }
 
+// v14.43.3：手动映射徽章与自动识别短码统一（此前自动显示 NS、手动声明显示
+// Switch）；存量映射里的旧文案在装配响应时经本表归一，不改写用户数据。
+// Legacy manual-mapping labels → short codes at response assembly (data untouched).
+/** @type {Record<string, string>} 历史手动映射文案 → 自动识别短码（键 = v14.43.3 前的 tag） */
+const MANUAL_LABEL_ALIASES = { Switch: 'NS', Switch2: 'NS2', XboxOne: 'X1', Xbox360: 'X360' };
+
+/**
+ * 平台徽章文案归一（纯函数）：历史手动映射别名 → 短码，其余原样返回。
+ * @param {string} tag @returns {string}
+ */
+export function canonicalPlatformLabel(tag) {
+  const s = String(tag || '');
+  return MANUAL_LABEL_ALIASES[s] || s;
+}
+
 /**
  * 响应字段装配（两管线同形）：platformKind = 大类（内容侧选提示文案/路由），
  * platformTag = 徽章文案（具体机型优先）。接受两种形状：describePlatform 的
@@ -416,7 +431,10 @@ export function describePlatform(rawName, mcPlatforms, preDetected = null) {
  * @returns {{platformKind: string, platformTag: string}}
  */
 export function platformBadgeFields(described) {
-  return { platformKind: described.kind, platformTag: described.label || described.tag || '' };
+  return {
+    platformKind: described.kind,
+    platformTag: canonicalPlatformLabel(described.label || described.tag || '')
+  };
 }
 
 // v14.28.7 R4-B2（用户裁决：平台不一致最优先判推测）：移动/云游戏标记——
@@ -550,9 +568,9 @@ export function trimPlatformTokens(enName) {
 // label = 按钮文案，tag = 徽章/映射文案。厂商序由 MANUAL_PLATFORM_BRANDS 单源。
 /** @type {Array<{id: string, label: string, kind: 'console'|'emulator', tag: string, brand: string}>} */
 export const MANUAL_PLATFORM_OPTIONS = [
-  // 任天堂
-  { id: 'switch', label: 'Switch', kind: 'console', tag: 'Switch', brand: 'nintendo' },
-  { id: 'switch2', label: 'Switch 2', kind: 'console', tag: 'Switch2', brand: 'nintendo' },
+  // 任天堂（tag = 徽章短码，与 CONSOLE_LABEL_BY_MARKER 同一套——v14.43.3 统一）
+  { id: 'switch', label: 'Switch', kind: 'console', tag: 'NS', brand: 'nintendo' },
+  { id: 'switch2', label: 'Switch 2', kind: 'console', tag: 'NS2', brand: 'nintendo' },
   { id: 'wiiu', label: 'Wii U', kind: 'console', tag: 'WiiU', brand: 'nintendo' },
   { id: 'wii', label: 'Wii', kind: 'console', tag: 'Wii', brand: 'nintendo' },
   { id: 'ngc', label: 'NGC', kind: 'console', tag: 'NGC', brand: 'nintendo' },
@@ -572,8 +590,8 @@ export const MANUAL_PLATFORM_OPTIONS = [
   { id: 'psv', label: 'PSV', kind: 'console', tag: 'PSV', brand: 'sony' },
   // 微软
   { id: 'xbox-series', label: 'Xbox Series X|S', kind: 'console', tag: 'Xbox Series', brand: 'microsoft' },
-  { id: 'xboxone', label: 'Xbox One', kind: 'console', tag: 'XboxOne', brand: 'microsoft' },
-  { id: 'xbox360', label: 'Xbox 360', kind: 'console', tag: 'Xbox360', brand: 'microsoft' },
+  { id: 'xboxone', label: 'Xbox One', kind: 'console', tag: 'X1', brand: 'microsoft' },
+  { id: 'xbox360', label: 'Xbox 360', kind: 'console', tag: 'X360', brand: 'microsoft' },
   { id: 'xbox', label: 'Xbox', kind: 'console', tag: 'Xbox', brand: 'microsoft' },
   // 世嘉
   { id: 'dc', label: 'DC', kind: 'console', tag: 'DC', brand: 'sega' },

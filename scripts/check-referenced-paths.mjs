@@ -59,6 +59,10 @@ const ALLOWLIST = new Map([
   [
     'tests/fixtures/list-page.html',
     'CONTRIBUTING.md 说明性引用——tests/fixtures 为 .gitignore 有意排除的本地生成夹具（clean-artifacts 清理目标，e2e 流程本地生成），干净检出按设计不存在'
+  ],
+  [
+    'scripts/release.mjs',
+    '文档保留的"已删除"说明（v14.43.3 删除落后于现行流程的半自动发版脚本，防重新引入）——历史叙述，非活引用'
   ]
 ]);
 

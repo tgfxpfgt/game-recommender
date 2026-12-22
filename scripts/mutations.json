@@ -450,6 +450,16 @@
       "replace": "const history = readCostHistory(filePath);",
       "check": "npx vitest run tests/unit/test-cost-history.mjs",
       "caughtBy": "unit：reportCostAnomalies 同模式比较用例（全量门回放不得与 fast 历史混比；同模式内真异常仍告警）"
+    },
+    {
+      "id": "mutation-journal-no-restore",
+      "class": "D",
+      "defect": "变异回放进程被硬杀后自愈失效：检测到残留却不还原，工作副本带着一条变异进入下一次门禁（被误读成代码缺陷）",
+      "file": "scripts/mutation-journal.mjs",
+      "find": "writeFile(path.join(root, entry.file), backup);",
+      "replace": "/* mutated: skip restore */",
+      "check": "npx vitest run tests/unit/test-gate-tools.mjs",
+      "caughtBy": "unit：变异日志自愈用例（硬杀残留必须被备份还原为原文）"
     }
   ]
 }

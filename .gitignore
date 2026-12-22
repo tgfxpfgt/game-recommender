@@ -46,6 +46,7 @@ secrets.json
 .mimosa/
 .zcode/
 .extension-js
+.trae/
 
 # ===== 备份与缓存数据 / Backups & caches =====
 *.bak
@@ -76,6 +77,8 @@ tests/visual/diff/
 comm-probe.html
 gh-probe.html
 scripts/.gate-costs.jsonl
+# v14.43.3：变异回放的原文备份 + 日志（正常结束自动清除；残留 = 上次被硬杀）
+scripts/.mutation-journal/
 next/node_modules/
 
 shared/preact-globals.js

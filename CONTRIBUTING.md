@@ -67,7 +67,7 @@ npm run coverage       # vitest 覆盖率
   门禁拦结构错误（AST/类型/缺陷回放），评审位拦「逻辑对但语义错」——两者互补不互替。
 - **接线**：`.github/workflows/pr-agent.yml` + `.pr_agent.toml`（模型/语言/评审指令）。
   模型走 litellm custom_openai 语义（z.ai GLM 兼容端点）：`gh secret set
-  CUSTOM_OPENAI_API_KEY` 配 key；base URL 可用仓库变量 `CUSTOM_OPENAI_BASE` 覆盖。
+CUSTOM_OPENAI_API_KEY` 配 key；base URL 可用仓库变量 `CUSTOM_OPENAI_BASE` 覆盖。
 - **首启清单（机制存在 ≠ 生效）**：配 secret → 走一次 PR 流 → **实际观察到评审评论
   落盘**才算启用（失败看 Actions 日志：secret 未配 / 模型名 404 是两大常见根因）。
 - **批次流**：大改动走分支 + `gh pr create` 过评审位再合 main；小批次仍可直推
@@ -81,7 +81,7 @@ npm run coverage       # vitest 覆盖率
   - `pre-push`：push 前跑 lint + typecheck + 受影响测试（与 gate:fast 的 vitest 步同源 scripts/test-changed.mjs；v14.29.1 变更面化，不再重复全量）
 - **依赖与密钥防线**：`npm run audit`（devDeps 漏洞）；CI security job 跑 npm audit + gitleaks（Secret 扫描）
 - **CI**（8 job，v14.43.1 现状，镜像本地 gate）：test（lint + typecheck + 类型债棘轮 + `npm test` 三阶段）；static-gates（本地静态门禁群 + 缺陷回放全量 `--scope=full` + 体积预算 + WAR 一致性）；coverage-gate（新增文件行覆盖 ≥50% + 全局覆盖率下限）；release-smoke（先 `npm run package` 再 `npm run release:smoke`：版本四处同步 + zip ≡ dist + 真实 Chromium 实装验收，产物上传 artifact）；perf（全量 vitest ≤90s 预算）；e2e（xvfb + 固定版 Playwright Chromium，**E2E_MOCK=1 离线回放全量**，不依赖外网）；visual（**advisory 非阻断**——Windows 基线 vs Linux 字体 ~3% 均匀差，diff 上传 artifact 供人工审）；security（npm audit + gitleaks Secret 扫描）。Action 第三方引用一律钉 commit SHA。
-- **发布**：以 AGENTS.md「发布流程」清单为准（gate → bump → package → release:smoke → commit/tag/push → gh release 附 zip → 深度扫描 → seal 补入）。`scripts/release.mjs` 半自动脚本**落后于现行流程、不得用于正式发版**（只 bump 两处、轻量 tag、不附 zip、门禁不含 E2E/打包——文件头有状态说明）。
+- **发布**：以 AGENTS.md「发布流程」清单为准（gate → bump → package → release:smoke → commit/tag/push → gh release 附 zip → 深度扫描 → seal 补入）。旧半自动脚本 scripts/release.mjs 已于 v14.43.3 删除（落后于现行流程，曾误导发版）；**不要重新引入"一键发版"脚本**——分步执行、逐步看退出码是坏包教训的一部分。
 
 ## 代码约定
 
@@ -141,14 +141,14 @@ npm run coverage       # vitest 覆盖率
 
 仓库内不是自研、需要"改动时同步或保持只读"的内容集中如下，勿当普通源码编辑：
 
-| 位置                                              | 性质                                         | 维护方式                                            |
-| ------------------------------------------------- | -------------------------------------------- | --------------------------------------------------- |
-| `docs/skills/neat-freak-person/`                  | 第三方技能包（lsa03/neat-freak-person，MIT） | 只读，升级整目录替换                                |
-| `userscript/game-radar.user.js` 中的词表/纯函数段 | 扩展 `shared/` + api-search 的**移植快照**   | 改扩展侧后同步（`test-userscript-pure` 防漂移门禁） |
-| `tests/fixtures/http/`                            | 真实网络响应录制 fixture                     | 只增不改；重录须注明来源 URL 与日期                 |
-| `tests/fixtures/list-page.html`                   | 运行时页面重写产物                           | 不入库（`.gitignore`），由测试生成                  |
-| `shared/preact-globals.js`                        | 构建生成物（源 = `scripts/vendor-preact.mjs`，build.mjs esbuild 打成 iife） | 勿手改；改源文件后跑 `npm run build`          |
-| `.github/workflows/`                              | CI 配置（8 job，v14.43.1 镜像本地 gate）        | 与 `scripts/gate.mjs` 同步                          |
+| 位置                                              | 性质                                                                        | 维护方式                                            |
+| ------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------- |
+| `docs/skills/neat-freak-person/`                  | 第三方技能包（lsa03/neat-freak-person，MIT）                                | 只读，升级整目录替换                                |
+| `userscript/game-radar.user.js` 中的词表/纯函数段 | 扩展 `shared/` + api-search 的**移植快照**                                  | 改扩展侧后同步（`test-userscript-pure` 防漂移门禁） |
+| `tests/fixtures/http/`                            | 真实网络响应录制 fixture                                                    | 只增不改；重录须注明来源 URL 与日期                 |
+| `tests/fixtures/list-page.html`                   | 运行时页面重写产物                                                          | 不入库（`.gitignore`），由测试生成                  |
+| `shared/preact-globals.js`                        | 构建生成物（源 = `scripts/vendor-preact.mjs`，build.mjs esbuild 打成 iife） | 勿手改；改源文件后跑 `npm run build`                |
+| `.github/workflows/`                              | CI 配置（8 job，v14.43.1 镜像本地 gate）                                    | 与 `scripts/gate.mjs` 同步                          |
 
 ## 生成物清理（v14.28.0 / S3 P3-3）
 

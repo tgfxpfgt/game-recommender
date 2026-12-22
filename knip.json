@@ -32,11 +32,7 @@
     "welcome/**",
     "scripts/generate-architecture.mjs",
     "scripts/test-changed.mjs",
-    "scripts/release.mjs",
     "extension-env.d.ts"
   ],
-  "ignoreDependencies": [
-    "preact",
-    "prettier"
-  ]
+  "ignoreDependencies": ["preact", "prettier"]
 }

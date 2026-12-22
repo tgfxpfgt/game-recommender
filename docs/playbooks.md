@@ -127,11 +127,11 @@ stage + 最近失败类别 + 波次进度 + 缓存命中层）。断网场景判
 
 ### 6c. 规则与机制三级分类（v14.42.2 用户指令：分类分级治理）
 
-| 级 | 定义 | 代码归属 | 例 |
-|---|---|---|---|
-| L1 通用 | 所有站点/场景共用的机制与规则 | `shared/*`（platform-detect 词表 / retrieval-vocab / escape / patterns / site-host 主机名判定 / platform-detect 平台短码）+ `core/mechanisms` + 故障三态/置信度单源 | 平台识别词表、MC 分级色 mcColorFor、徽章组标记契约 |
+| 级                   | 定义                                       | 代码归属                                                                                                                                                                                        | 例                                                                                            |
+| -------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| L1 通用              | 所有站点/场景共用的机制与规则              | `shared/*`（platform-detect 词表 / retrieval-vocab / escape / patterns / site-host 主机名判定 / platform-detect 平台短码）+ `core/mechanisms` + 故障三态/置信度单源                             | 平台识别词表、MC 分级色 mcColorFor、徽章组标记契约                                            |
 | L2 共用机制·站点规则 | 机制实现单源，站点差异走**声明式规则字段** | 机制 = `content/adapters/builder.js`（提取三策略/提示词合并/标注提取器）；规则 = `adapters/sites/*.js` 字段（listItem/containers/titleLink/listPlatformHints/detailPlatformSelectors/features） | 列表提取（机制一处，六站各自 selectors）、非PC专列页提示（hint 消费机制一处，URL→词各站声明） |
-| L3 站点专属 | 仅单站存在的规则/机制 | 站点规则文件整段字段 + features 开关（inlineSteamCard/gridLayoutDefault/detailMetaVersion） | XDGAME 版本介绍解析、gamer520 内嵌 Steam 卡 |
+| L3 站点专属          | 仅单站存在的规则/机制                      | 站点规则文件整段字段 + features 开关（inlineSteamCard/gridLayoutDefault/detailMetaVersion）                                                                                                     | XDGAME 版本介绍解析、gamer520 内嵌 Steam 卡                                                   |
 
 **铁律**：L2 机制改动必查全部六站规则字段（影响面 = 所有声明该字段的站）；L1 词表改动跑 golden/错题库双门禁；**业务代码禁写 siteKey/host 分支**（差异一律下沉规则字段）。规则包导入语义（v14.42.2）：导入包与内置同 key 站点**字段级合并**（内置演进穿透导入包，导入覆盖保留用户意图），自定义站追加、内置独有站保留——整包覆盖已退役（getAllRules 单源）。
 
@@ -152,7 +152,11 @@ stage + 最近失败类别 + 波次进度 + 缓存命中层）。断网场景判
 **油猴发布步骤**：@updateURL/@downloadURL 指向 raw.githubusercontent（Tampermonkey 自动探测，jsDelivr
 备源为用户侧手动替换）——词表快照刷新 `node scripts/build-userscript.mjs`（retrieval-vocab 单源生成，
 GR-GENERATED 锚点幂等）；发版时油猴 @version 仅在功能口径同步后递增（≠扩展 patch 联动，语义 = 移植基线
-版本）。半自动脚本 scripts/release.mjs **落后于现行流程、不得用于正式发版**（只 bump manifest/package 两处、轻量 tag、不附 zip、门禁不含 E2E/打包——文件头有状态说明）——以本配方为准。
+版本）。**定位 = 核心子集移植**（复审 D6，v14.43.3）：脚本头注必须带 `PORT_SCOPE: core-subset` 声明，
+release:smoke 的门禁 = "@version 与 SCRIPT_VERSION 一致 + 不超前于 manifest + 定位声明存在"，与扩展的
+minor 差距 >3 **只告警不阻断**（判定单源 `scripts/userscript-scope.mjs`，含单测）——勿再引入"差距上限"式
+门禁（那等于要求油猴随扩展每个 minor 联动，与核心子集定位矛盾）。旧半自动脚本 scripts/release.mjs
+**已于 v14.43.3 删除**（落后于现行流程：只 bump 两处、轻量 tag、不附 zip、门禁不含 E2E/打包）——发版一律以本配方 + `npm run bump` 为准，勿再写"一键发版"脚本。
 
 ## 8. 外部资源型功能上线（全量目录/dump 类，v14.28.8 A/G 类教训）
 

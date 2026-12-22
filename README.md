@@ -124,7 +124,9 @@
 
 ### 油猴脚本版（userscript/game-radar.user.js）
 
-不装扩展时的轻量形态——扩展核心功能移植为单文件 Tampermonkey 脚本（v14.14.0 口径）：
+不装扩展时的轻量形态——扩展核心功能移植为单文件 Tampermonkey 脚本。**定位 = 核心子集移植**
+（移植基线 v14.29.0；不随扩展版本联动，`@version` 仅在功能口径同步后递增，与扩展的版本差不代表
+功能缺口）：
 
 1. 浏览器安装 [Tampermonkey](https://www.tampermonkey.net/)
 2. Tampermonkey 面板 → 添加新脚本 → 粘贴 `userscript/game-radar.user.js` 全文 → 保存
@@ -141,7 +143,7 @@
 **与扩展的差异**：无扩展页（弹窗/设置页/仪表盘/限免监控/SidePanel）、无推荐值/行为统计/二维码/
 限免/Steam250/ITAD 行、目录离线索引与 Bing/LLM 兜底与 Metacritic 平台徽章未移植、缓存存于
 Tampermonkey 存储（有界 800 条评分）。数据端点与解析语义（含商店页回退三形态、404=空结果）
-与扩展 v14.14.0 一致；评分缓存不共享（扩展 chrome.storage 与油猴 GM 存储相互独立）。
+与扩展 v14.29.0 口径一致；评分缓存不共享（扩展 chrome.storage 与油猴 GM 存储相互独立）。
 
 ## 项目结构
 

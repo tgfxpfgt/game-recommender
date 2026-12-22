@@ -65,17 +65,18 @@ npm run lint:commits  # 提交信息 CC 1.0.0 校验（默认 origin/main..HEAD�
   构建生成；**新色值字面量先入此单源**）。themes-data.js = 19 主题变量数据单源
   （styles/themes/<name>.css 变量块构建生成，锚点区勿手改；新增主题 = 数据加对象
   - VALID_THEMES/THEME_LABELS 各一行后跑 build）。判定类单源：site-host.js（主机名归属 =
-  相等或子域 hostMatchesSite/hostMatchesAny，勿再写 includes/endsWith 副本）、platform-detect.js
-  （识别词表 + platformKind/platformTag 装配单源）、escape.js 的 safeHref()（URL 进 href 先过协议白名单）。
+    相等或子域 hostMatchesSite/hostMatchesAny，勿再写 includes/endsWith 副本）、platform-detect.js
+    （识别词表 + platformKind/platformTag 装配单源）、escape.js 的 safeHref()（URL 进 href 先过协议白名单）。
 - **UI 渲染（v15 阶段 3）**：状态区块/空态/统计文案优先 Preact 组件
   （popup-status / dash-stats / cache-status / rules-status / welcome-status /
   freegames-status 的 *.preact.mjs 模式——classic 页面文件按需 dynamic import(getURL)
   装载组件模块）；**新 UI 面勿再写 innerHTML 拼接**（既有大数据行渐进迁移中）。
 - 页面层：popup / options / dashboard / hub（iframe 中心）/ freegames / welcome / sidepanel。
-- `userscript/game-radar.user.js`（@version = 移植基线，不随扩展 patch 递增）：
-  油猴单文件版（扩展核心移植，GM_* 适配层直调管线）——§1 词表快照由
-  `node scripts/build-userscript.mjs` 从 shared/retrieval-vocab.js **生成**
-  （GR-GENERATED 锚点，幂等；改词表后跑一次即同步，test-userscript-pure 门禁兜底）。
+- `userscript/game-radar.user.js`（**核心子集移植**，头注声明 `PORT_SCOPE: core-subset`；
+  @version = 移植基线，仅功能口径同步后递增，与扩展的 minor 差距**只告警不阻断**——判定
+  单源 `scripts/userscript-scope.mjs`）：油猴单文件版（GM_* 适配层直调管线）——§1 词表快照由
+  `node scripts/build-userscript.mjs` 从 shared/retrieval-vocab.js **生成**（GR-GENERATED 锚点，
+  幂等；改词表后跑一次即同步，test-userscript-pure 门禁兜底）。
 - 存储模块新增 = `data/storage-registry.js` 的 STORAGE_MODULES 一行 + 业务文件：
   data-store 的 file/format 映射、DATA_MODULES、备份子集（backup 标记）、清除范围
   （clearOnDataReset 标记）全部由该表派生——**勿再手改 MODULE_FILES / DATA_MODULES /
@@ -193,9 +194,9 @@ CHANGELOG.md 更新日志 / Agent 记忆），执行"变更影响矩阵"式盘�
   - 真实 DOM textContent 聚合子元素——断言徽章文本用 startsWith/独立节点查询。
 - e2e 冒烟：**验收入口 = `npm run e2e:pw`**（v14.36.0 起 @playwright/test runner
   全面接管——内聚 build，验收对象 dist 产物；节函数零重写移植自 tests/e2e/
-  section-*.mjs，`tests/e2e-pw/pipeline.spec.mjs` serial 编排，state.check 桥接
+  `section-*.mjs`，`tests/e2e-pw/pipeline.spec.mjs` serial 编排，state.check 桥接
   expect.soft 软断言=失败继续跑完+终态红；trace 失败保留 test-results/）。
-  **新增检查项仍写 section-*.mjs**（runner 自动获得）；旧编排层（run.mjs/
+  **新增检查项仍写 `section-*.mjs`**（runner 自动获得）；旧编排层（run.mjs/
   e2e-smoke 壳/e2e-dist）已退役删除（v14.37.3 清理批），节函数与 helpers 单源
   保留（runner 复用），e2e-probe 真机诊断不受影响。
 - 真机诊断：`node tests/e2e-probe.mjs [--url <URL>] [--settings <JSON>] [--dump-logs]`——
@@ -300,7 +301,7 @@ job 同源调用——漂移即红；v14.43.1 起另含 zip ≡ dist + 实装验
 
 **步骤细节与坑查表：docs/playbooks.md §7**——扫描链路命令与 seal 口径/findings 逐条人工
 定性纪律/分步 commit 与管道陷阱/坏包教训（zip 源 = dist）/visual 验收 dist 口径/GFW 窗口/
-油猴 @version 口径/release.mjs 状态。AGENTS 不重复持有发版细节（指针优先——细节易腐烂，双源必漂移）。
+油猴 @version 口径/旧 release.mjs 已删除。AGENTS 不重复持有发版细节（指针优先——细节易腐烂，双源必漂移）。
 
 ## 先问再做（⚠️ Ask first——触及以下高联动面，先向用户确认再动手）
 
@@ -317,7 +318,9 @@ i18n、云同步、跨浏览器、规则市场、MAIN world 注入、全量 Type
 旧备份文件流转在外）与仓库/包名 game-recommender——改名 = 用户数据导入失败，明确不做。
 
 <!-- caveman-blocks:start -->
+
 BLOCKS. Scripts in this repo are reusable blocks in .blocks/. Rules:
+
 1. Check the block index below first. If a block fits, run it. If one almost fits, add a param to it.
 2. A script you would run twice, or over ~10 lines, becomes a block, not a heredoc or a /tmp file.
 3. Inputs are params. No hardcoded paths, ids, ports or dates.
@@ -326,4 +329,5 @@ BLOCKS. Scripts in this repo are reusable blocks in .blocks/. Rules:
 6. Safe to re-run: idempotent, no prompts, cleans up after itself.
 7. Header first: name, summary, params, effects, example. caveman-blocks lint checks it.
 8. Compose: call existing blocks with caveman-blocks run instead of copying their code.
+
 <!-- caveman-blocks:end -->

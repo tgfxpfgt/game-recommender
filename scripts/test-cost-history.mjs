@@ -101,7 +101,7 @@ export function recordStepCost(mode, step, ms, code, filePath = HISTORY_PATH) {
  */
 export function reportCostAnomalies(mode, currentRuns, skipSteps = new Set(), filePath = HISTORY_PATH) {
   // v14.43.1：历史只取**同门禁模式**的记录——同一步骤名在 fast / full 两种模式下口径
-  // 不同（缺陷回放：fast 按变更面 0.2–15s，全量门固定全量范围 45 条约 5 分钟），跨模式
+  // 不同（缺陷回放：fast 按变更面 0.2–15s，全量门固定全量范围 46 条约 5 分钟），跨模式
   // 混比会让每次全量门都对它误报「9.7× 中位数」（本机两次全量门实证）。
   // Compare against same-mode history only: fast and full scopes differ per step.
   const history = readCostHistory(filePath).filter((e) => e.mode === mode);

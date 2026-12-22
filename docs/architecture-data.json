@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-14T07:54:53.312Z",
-  "version": "14.43.2",
+  "generatedAt": "2026-12-22T14:48:47.444Z",
+  "version": "14.43.3",
   "nodes": [
     {
       "dir": "background",
@@ -64,7 +64,7 @@
       "color": "#95a5a6",
       "desc": "跨侧共享 — msg/escape/settings-utils/fm-keys/spy-scales",
       "files": 17,
-      "lines": 2772
+      "lines": 2790
     },
     {
       "dir": "adapters",

@@ -6,7 +6,10 @@
  * 门禁或套件：
  *   · 门禁变红 → 该缺陷类型已被自动拦截（PASS）
  *   · 门禁仍绿 → 门禁失效（FAIL，必须重新分层/补断言）
- * 结束后**无条件还原**原文件（finally + SIGINT 钩子 + 内容指纹校验）。
+ * 结束后**无条件还原**原文件（finally + SIGINT 钩子 + 内容指纹校验）；v14.43.3 起
+ * 另有**硬杀自愈**——进程被外部强杀时 finally / SIGINT 都不执行，变异会残留在工作
+ * 副本（2026-12-14 实证），故每条变异落盘前先写原文备份 + 日志，下次启动时
+ * recoverIfStranded() 还原（实现单源 scripts/mutation-journal.mjs）。
  *
  * 安全前提：目标文件有未提交改动时**照常运行**——变异作用于当前工作副本，
  * 结束后按**字节原样**还原（finally + 内容指纹校验），不会覆盖未提交改动
@@ -19,8 +22,26 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { JOURNAL_DIR, beginMutation, endMutation, recoverIfStranded } from './mutation-journal.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// v14.43.3：启动自愈必须先于一切源码读取——否则锚点漂移检查会跑在变异残留上。
+// Start-up self-heal runs before any source file is read.
+const stranded = recoverIfStranded(ROOT);
+if (stranded) {
+  if (stranded.verdict === 'clean') {
+    console.warn(`↩️ 上次变异回放未正常结束（${stranded.entry.id}）：文件已是原文，仅清理残留日志`);
+  } else if (stranded.verdict === 'restored') {
+    console.warn(`↩️ 上次变异回放被中断（${stranded.entry.id}）：已用备份还原 ${stranded.entry.file}`);
+  } else {
+    console.error(
+      `❌ 检测到中断的变异回放但无法自愈（${stranded.verdict}：${stranded.error || ''}）——` +
+        `变异可能残留在 ${stranded.entry ? stranded.entry.file : '（未知文件）'}，` +
+        `请先 git diff 核对并 git checkout -- <文件>，日志保留在 ${JOURNAL_DIR}/`
+    );
+    process.exit(1);
+  }
+}
 const PLAN = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'mutations.json'), 'utf-8'));
 const onlyArg = process.argv.find((a) => a.startsWith('--only='));
 const only = onlyArg ? onlyArg.slice('--only='.length) : '';
@@ -118,6 +139,11 @@ process.on('SIGINT', () => {
       console.error(`❌ 还原失败 ${p.file}: ${String(e)}`);
     }
   }
+  try {
+    endMutation(ROOT);
+  } catch {
+    /* 日志清理失败不影响已完成的还原；下次启动按指纹判定为 clean */
+  }
   process.exit(130);
 });
 
@@ -206,6 +232,10 @@ for (const m of PLAN.mutations) {
   }
   const mutated = original.replace(m.find, m.replace);
   pending.push({ id: m.id, file: m.file, original, timer: null });
+  // v14.43.3：落盘前先写"原文备份 + 日志"——进程被硬杀（finally / SIGINT 均不
+  // 执行）时，下次启动 recoverIfStranded 据此自愈。
+  // Back up the original + write the journal before the mutation hits disk.
+  beginMutation(ROOT, { id: m.id, file: m.file, original, check: m.check });
   /** @type {{code: number, ms: number, tail: string}|null} */
   let r = null;
   try {
@@ -222,6 +252,7 @@ for (const m of PLAN.mutations) {
     }
   } finally {
     fs.writeFileSync(abs, original, 'utf-8');
+    endMutation(ROOT);
     const idx = pending.findIndex((p) => p.id === m.id);
     if (idx >= 0) pending.splice(idx, 1);
   }
